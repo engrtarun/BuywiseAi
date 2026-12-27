@@ -88,8 +88,10 @@ export async function qwenChat(options: QwenChatOptions): Promise<string> {
   } = options;
 
   let lastError: unknown = null;
+  let endpointRefreshed = false;
+  const busyDelaysMs = [2500, 5000, 10000, 15000];
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt <= busyDelaysMs.length; attempt++) {
     try {
       const endpoint = await resolveEndpoint(attempt > 0);
       const body: Record<string, unknown> = {
@@ -119,10 +121,13 @@ export async function qwenChat(options: QwenChatOptions): Promise<string> {
       if (!response.ok) {
         const errorText = (await response.text().catch(() => "")).slice(0, 200);
         const err = new Error(`Qwen HTTP ${response.status}: ${errorText}`);
-        // Retry only transient errors that are fast; 524/timeout means the request was expensive.
-        if ((response.status === 429 || response.status === 503 || response.status === 502) && attempt === 0) {
+        // Qwen is single-flight: wait for the current generation instead of failing fast.
+        if (
+          (response.status === 429 || response.status === 503 || response.status === 502) &&
+          attempt < busyDelaysMs.length
+        ) {
           lastError = err;
-          await new Promise((resolve) => setTimeout(resolve, 1500));
+          await new Promise((resolve) => setTimeout(resolve, busyDelaysMs[attempt]));
           continue;
         }
         throw err;
@@ -144,8 +149,9 @@ export async function qwenChat(options: QwenChatOptions): Promise<string> {
       return text;
     } catch (error) {
       lastError = error;
-      if (attempt === 0 && error instanceof TypeError) {
+      if (!endpointRefreshed && error instanceof TypeError && attempt < busyDelaysMs.length) {
         // Network error, likely endpoint rotated; refresh once.
+        endpointRefreshed = true;
         cachedEndpoint = null;
         continue;
       }
