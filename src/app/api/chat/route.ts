@@ -91,16 +91,18 @@ export async function POST(req: NextRequest) {
     // Do NOT override it with the router agent, otherwise Deep Research mode gets hijacked into Explore mode.
 
     // Backend JSON file logic (Msg Quality Improvement & History Tracking like Gemini Ecosystem)
-    const baseDir = process.env.NODE_ENV === "production" ? os.tmpdir() : process.cwd();
-    const chatDataDir = path.join(baseDir, "chat_data");
+    let contextFilePath = "";
     try {
+      const baseDir = process.env.NODE_ENV === "production" ? os.tmpdir() : process.cwd();
+      const chatDataDir = path.join(baseDir, "chat_data");
       if (!fs.existsSync(chatDataDir)) {
         fs.mkdirSync(chatDataDir);
       }
+      const safeChatId = String(chatId).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 100) || "default";
+      contextFilePath = path.join(chatDataDir, `${safeChatId}.json`);
     } catch (fsErr) {
-      console.warn("Failed to create chatDataDir, continuing without file persistence:", fsErr);
+      console.warn("Failed to initialize chatDataDir, continuing without file persistence:", fsErr);
     }
-    const contextFilePath = path.join(chatDataDir, `${chatId}.json`);
 
     let backendContext: {
       chatId: string;

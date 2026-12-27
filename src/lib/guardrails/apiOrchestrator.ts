@@ -13,13 +13,11 @@ interface OrchestratorInput {
 }
 
 export async function* executeStreamingOrchestration(input: OrchestratorInput): AsyncGenerator<string, void, unknown> {
-  // Always use Groq for streaming since it's the requested optimization
-  if (!input.groqApiKey) {
-    throw new Error("Groq API key required for streaming.");
-  }
-
   let groqRes: Response | null = null;
   try {
+    if (!input.groqApiKey) {
+      throw new Error("Groq API key not configured; using Gemini streaming.");
+    }
     groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
