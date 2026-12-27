@@ -1,7 +1,12 @@
 "use server"
 
+import { and, asc, desc, eq } from "drizzle-orm"
 import { env } from "@/lib/env"
-import { createClient } from "@/lib/supabase/server"
+import { getCurrentUser } from "@/lib/auth"
+import { getDb } from "@/lib/cloudflare"
+import { ensureProfile } from "@/lib/profile"
+import { UUID_RE } from "@/lib/security"
+import { chatMessages, chatSessions, profiles } from "@/db/schema"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 
 const DAILY_TOKEN_LIMIT = 20000
@@ -49,29 +54,35 @@ export interface MessageLimitResult {
   dailyLimit: number
 }
 
-async function getAuthenticatedUser(
-  supabase: Awaited<ReturnType<typeof createClient>>
-) {
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser()
-
-  if (error || !user) {
-    return null
-  }
-
-  return user
-}
-
 function getGuestSessionId(): string {
   return `guest-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-export async function getDailyMessageLimitStatus(): Promise<MessageLimitResult> {
-  const supabase = await createClient()
-  const user = await getAuthenticatedUser(supabase)
+function parseRequirements(raw: unknown): Record<string, unknown> {
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === "object") return parsed as Record<string, unknown>
+    } catch {
+      return {}
+    }
+  }
+  return {}
+}
 
+async function getOwnedSession(sessionId: string, userId: string) {
+  if (!UUID_RE.test(sessionId)) return null
+  const db = await getDb()
+  const row = await db
+    .select()
+    .from(chatSessions)
+    .where(and(eq(chatSessions.id, sessionId), eq(chatSessions.userId, userId)))
+    .get()
+  return row ?? null
+}
+
+export async function getDailyMessageLimitStatus(): Promise<MessageLimitResult> {
+  const user = await getCurrentUser()
   const todayIST = getCurrentISTDateString()
 
   if (!user) {
@@ -86,20 +97,10 @@ export async function getDailyMessageLimitStatus(): Promise<MessageLimitResult> 
     }
   }
 
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select("tokens_used, last_reset_at")
-    .eq("id", user.id)
-    .maybeSingle()
+  const profile = await ensureProfile(user.id, { email: user.email, name: user.name, picture: user.picture })
+  let tokensUsed = profile.tokensUsed ?? 0
+  const lastResetAt = profile.lastResetAt
 
-  if (error) {
-    throw new Error(`Failed to fetch daily token limit: ${error.message}`)
-  }
-
-  let tokensUsed = profile?.tokens_used ?? 0
-  const lastResetAt = profile?.last_reset_at
-
-  // Check if it's a new calendar day
   if (lastResetAt) {
     const lastResetIST = getISTDateString(lastResetAt)
     if (lastResetIST !== todayIST) {
@@ -120,9 +121,7 @@ export async function getDailyMessageLimitStatus(): Promise<MessageLimitResult> 
 }
 
 export async function checkAndIncrementMessageLimit(): Promise<MessageLimitResult> {
-  const supabase = await createClient()
-  const user = await getAuthenticatedUser(supabase)
-
+  const user = await getCurrentUser()
   const todayIST = getCurrentISTDateString()
 
   if (!user) {
@@ -137,19 +136,9 @@ export async function checkAndIncrementMessageLimit(): Promise<MessageLimitResul
     }
   }
 
-  // Fetch the profile
-  const { data: profile, error: selectError } = await supabase
-    .from("profiles")
-    .select("tokens_used, last_reset_at")
-    .eq("id", user.id)
-    .maybeSingle()
-
-  if (selectError) {
-    throw new Error(`Failed to check daily message limit: ${selectError.message}`)
-  }
-
-  const tokensUsed = profile?.tokens_used ?? 0
-  const lastResetAt = profile?.last_reset_at
+  const profile = await ensureProfile(user.id, { email: user.email, name: user.name, picture: user.picture })
+  const tokensUsed = profile.tokensUsed ?? 0
+  const lastResetAt = profile.lastResetAt
   let isNewDay = false
 
   if (!lastResetAt) {
@@ -183,31 +172,12 @@ export async function checkAndIncrementMessageLimit(): Promise<MessageLimitResul
     }
   }
 
-  // Update profile using insert/update depending on existence to avoid upsert RLS issues
-  let updateError;
-  if (!profile) {
-    const { error } = await supabase
-      .from("profiles")
-      .insert({
-        id: user.id,
-        tokens_used: nextTokensUsed,
-        last_reset_at: nextResetAt
-      });
-    updateError = error;
-  } else {
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        tokens_used: nextTokensUsed,
-        last_reset_at: nextResetAt
-      })
-      .eq("id", user.id);
-    updateError = error;
-  }
-
-  if (updateError) {
-    throw new Error(`Failed to update profile tokens: ${updateError.message}`)
-  }
+  const db = await getDb()
+  await db
+    .update(profiles)
+    .set({ tokensUsed: nextTokensUsed, lastResetAt: nextResetAt, updatedAt: new Date().toISOString() })
+    .where(eq(profiles.id, user.id))
+    .run()
 
   return {
     allowed: true,
@@ -220,75 +190,44 @@ export async function checkAndIncrementMessageLimit(): Promise<MessageLimitResul
   }
 }
 
-/**
- * Creates a new chat session for the logged-in user.
- * Throws an error if the user is not authenticated.
- */
 export async function createChatSession(mode?: "deep_research" | "explore"): Promise<string> {
-  const supabase = await createClient()
-
-  const user = await getAuthenticatedUser(supabase)
+  const user = await getCurrentUser()
   if (!user) {
     return getGuestSessionId()
   }
 
-  // Try to insert with mode first
-  let { data, error } = await supabase
-    .from("chat_sessions")
-    .insert({
-      user_id: user.id,
+  const db = await getDb()
+  const id = crypto.randomUUID()
+  const now = new Date().toISOString()
+  await db
+    .insert(chatSessions)
+    .values({
+      id,
+      userId: user.id,
       status: "active",
-      requirements: {},
+      requirements: "{}",
       mode: mode || "explore",
       pinned: false,
+      createdAt: now,
+      updatedAt: now,
     })
-    .select("id")
-    .single()
+    .run()
 
-  // Graceful fallback if the remote database is missing a newer column
-  if (error && (error.message.includes("'mode' column") || error.message.includes("'pinned' column"))) {
-    console.warn("Graceful fallback: some chat_sessions columns missing in remote Supabase, inserting without them.");
-    
-    // Retry without the new columns when the DB schema is older.
-    const fallbackResult = await supabase
-      .from("chat_sessions")
-      .insert({
-        user_id: user.id,
-        status: "active",
-        requirements: {},
-      })
-      .select("id")
-      .single()
-      
-    data = fallbackResult.data;
-    error = fallbackResult.error;
-  }
-
-  if (error) {
-    throw new Error(`Failed to create chat session: ${error.message}`)
-  }
-
-  if (!data) {
-    throw new Error("Failed to retrieve the new chat session ID.")
-  }
-
-  return data.id
+  return id
 }
 
-/**
- * Inserts a new chat message into the database.
- */
 export async function sendMessage(
   sessionId: string,
   sender: "user" | "ai",
   message: string
 ): Promise<ChatMessage> {
-  const supabase = await createClient()
-  const user = await getAuthenticatedUser(supabase)
+  const user = await getCurrentUser()
 
-  const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId);
-
-  if (!user || !isUUID) {
+  if (!user || !UUID_RE.test(sessionId)) {
+    if (user && UUID_RE.test(sessionId)) {
+      const owned = await getOwnedSession(sessionId, user.id)
+      if (!owned) throw new Error("Chat session not found")
+    }
     return {
       id: getGuestSessionId(),
       session_id: sessionId,
@@ -298,242 +237,217 @@ export async function sendMessage(
     }
   }
 
-  const { data, error } = await supabase
-    .from("chat_messages")
-    .insert({
-      session_id: sessionId,
-      sender,
-      message,
-    })
-    .select()
-    .single()
-
-  if (error) {
-    throw new Error(`Failed to send message: ${error.message}`)
+  const session = await getOwnedSession(sessionId, user.id)
+  if (!session) {
+    throw new Error("Chat session not found")
   }
 
-  if (!data) {
-    throw new Error("Failed to retrieve the inserted message.")
-  }
+  const db = await getDb()
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  await db.insert(chatMessages).values({ id, sessionId, sender, message, createdAt }).run()
+  await db
+    .update(chatSessions)
+    .set({ updatedAt: createdAt })
+    .where(and(eq(chatSessions.id, sessionId), eq(chatSessions.userId, user.id)))
+    .run()
 
-  return data as ChatMessage
+  return { id, session_id: sessionId, sender, message, created_at: createdAt }
 }
 
-/**
- * Fetches the complete message history for a given session ID, ordered by created_at ascending.
- */
 export async function getChatHistory(sessionId: string): Promise<ChatMessage[]> {
-  const supabase = await createClient()
-  const user = await getAuthenticatedUser(supabase)
+  const user = await getCurrentUser()
+  if (!user) return []
+  const session = await getOwnedSession(sessionId, user.id)
+  if (!session) return []
 
-  if (!user) {
-    return []
-  }
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(chatMessages)
+    .where(eq(chatMessages.sessionId, sessionId))
+    .orderBy(asc(chatMessages.createdAt))
+    .all()
 
-  const { data, error } = await supabase
-    .from("chat_messages")
-    .select("*")
-    .eq("session_id", sessionId)
-    .order("created_at", { ascending: true })
-
-  if (error) {
-    throw new Error(`Failed to fetch chat history: ${error.message}`)
-  }
-
-  return (data || []) as ChatMessage[]
+  return rows.map((row) => ({
+    id: row.id,
+    session_id: row.sessionId,
+    sender: row.sender as "user" | "ai",
+    message: row.message,
+    created_at: row.createdAt,
+  }))
 }
 
-/**
- * Checks for an existing active chat session for the current logged-in user.
- * If found, returns its ID. Otherwise, creates a new active session and returns its ID.
- */
 export async function getOrCreateActiveSession(): Promise<string> {
-  const supabase = await createClient()
-
-  const user = await getAuthenticatedUser(supabase)
+  const user = await getCurrentUser()
   if (!user) {
     return getGuestSessionId()
   }
 
-  // Check for existing active session
-  const { data, error } = await supabase
-    .from("chat_sessions")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("status", "active")
-    .order("created_at", { ascending: false })
+  const db = await getDb()
+  const rows = await db
+    .select({ id: chatSessions.id })
+    .from(chatSessions)
+    .where(and(eq(chatSessions.userId, user.id), eq(chatSessions.status, "active")))
+    .orderBy(desc(chatSessions.createdAt))
     .limit(1)
+    .all()
 
-  if (error) {
-    throw new Error(`Failed to check for active session: ${error.message}`)
+  if (rows.length > 0) {
+    return rows[0].id
   }
 
-  if (data && data.length > 0) {
-    return data[0].id
-  }
-
-  // Create a new session if none are active
   return await createChatSession()
 }
 
-/**
- * Fetches all chat sessions for the current logged-in user, ordered by created_at descending.
- */
 export async function listChatSessions(): Promise<ChatSession[]> {
-  const supabase = await createClient()
-
-  const user = await getAuthenticatedUser(supabase)
+  const user = await getCurrentUser()
   if (!user) {
     return []
   }
 
-  const { data, error } = await supabase
-    .from("chat_sessions")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(chatSessions)
+    .where(eq(chatSessions.userId, user.id))
+    .orderBy(desc(chatSessions.createdAt))
+    .all()
 
-  if (error) {
-    throw new Error(`Failed to list chat sessions: ${error.message}`)
-  }
-
-  return (data || []) as ChatSession[]
+  return rows.map((row) => ({
+    id: row.id,
+    user_id: row.userId,
+    status: row.status,
+    requirements: parseRequirements(row.requirements),
+    created_at: row.createdAt,
+    title: row.title ?? undefined,
+    mode: (row.mode === "deep_research" ? "deep_research" : "explore") as "deep_research" | "explore",
+    pinned: Boolean(row.pinned),
+  }))
 }
 
-/**
- * Deletes a chat session by ID.
- */
 export async function deleteChatSession(sessionId: string): Promise<void> {
-  const supabase = await createClient()
-  const user = await getAuthenticatedUser(supabase)
-
+  const user = await getCurrentUser()
   if (!user || sessionId.startsWith("guest-")) {
     return
   }
+  const session = await getOwnedSession(sessionId, user.id)
+  if (!session) return
 
-  // Delete all messages associated with the session first to avoid foreign key constraints
-  const { error: messagesError } = await supabase
-    .from("chat_messages")
-    .delete()
-    .eq("session_id", sessionId)
-
-  if (messagesError) {
-    throw new Error(`Failed to delete chat messages: ${messagesError.message}`)
-  }
-
-  const { error } = await supabase
-    .from("chat_sessions")
-    .delete()
-    .eq("id", sessionId)
-
-  if (error) {
-    throw new Error(`Failed to delete chat session: ${error.message}`)
-  }
+  const db = await getDb()
+  await db.delete(chatMessages).where(eq(chatMessages.sessionId, sessionId)).run()
+  await db
+    .delete(chatSessions)
+    .where(and(eq(chatSessions.id, sessionId), eq(chatSessions.userId, user.id)))
+    .run()
 }
 
-/**
- * Generates a concise 3-6 word chat title using the Gemini API.
- * Falls back to truncating the first message if the call fails or times out.
- */
 export async function generateChatTitle(message: string): Promise<string> {
-  const apiKey = env.GEMINI_API_KEYS[0];
+  const apiKey = env.GEMINI_API_KEYS[0]
+  if (!apiKey) return fallbackTitle(message)
 
   try {
-    const genAI = new GoogleGenerativeAI(apiKey);
-    // Use gemini-2.5-flash which is the fastest and cheapest model
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const genAI = new GoogleGenerativeAI(apiKey)
+    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" })
 
-    const prompt = `Summarize the following user message into a concise 3-6 word chat title. Return only the title text, no punctuation at the end, no quotes, no explanation.\n\nUser Message: "${message}"`;
+    const prompt = `Summarize the following user message into a concise 3-6 word chat title. Return only the title text, no punctuation at the end, no quotes, no explanation.\n\nUser Message: "${message.slice(0, 500)}"`
 
     const result = await model.generateContent({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
         maxOutputTokens: 20,
       }
-    });
+    })
 
-    const response = await result.response;
-    const text = response.text().trim();
-    
-    // Clean up any outer quotes or trailing periods
-    let title = text.replace(/^["']|["']$/g, "").replace(/\.$/, "").trim();
+    const response = await result.response
+    const text = response.text().trim()
+
+    let title = text.replace(/^["']|["']$/g, "").replace(/\.$/, "").trim()
     if (title.length > 50) {
-      title = title.substring(0, 47) + "...";
+      title = title.substring(0, 47) + "..."
     }
 
-    return title || fallbackTitle(message);
+    return title || fallbackTitle(message)
   } catch (err) {
-    console.error("generateChatTitle failed, falling back to truncation:", err);
-    return fallbackTitle(message);
+    console.error("generateChatTitle failed, falling back to truncation:", err)
+    return fallbackTitle(message)
   }
 }
 
 function fallbackTitle(message: string): string {
-  const max = 40;
-  const trimmed = message.trim();
-  return trimmed.length > max ? trimmed.slice(0, max) + "…" : trimmed;
+  const max = 40
+  const trimmed = message.trim()
+  return trimmed.length > max ? trimmed.slice(0, max) + "…" : trimmed
 }
 
-/**
- * Updates the requirements for a chat session.
- */
 export async function updateSessionRequirements(sessionId: string, requirements: Record<string, unknown>): Promise<void> {
-  const supabase = await createClient()
-  const user = await getAuthenticatedUser(supabase)
-
+  const user = await getCurrentUser()
   if (!user || sessionId.startsWith("guest-")) {
     return
   }
+  const session = await getOwnedSession(sessionId, user.id)
+  if (!session) return
 
-  const { error } = await supabase
-    .from("chat_sessions")
-    .update({ requirements })
-    .eq("id", sessionId)
+  const merged = { ...parseRequirements(session.requirements), ...requirements }
+  const db = await getDb()
+  await db
+    .update(chatSessions)
+    .set({ requirements: JSON.stringify(merged), updatedAt: new Date().toISOString() })
+    .where(and(eq(chatSessions.id, sessionId), eq(chatSessions.userId, user.id)))
+    .run()
+}
 
-  if (error) {
-    throw new Error(`Failed to update session requirements: ${error.message}`)
+export async function updateChatSessionTitle(
+  sessionId: string,
+  title: string,
+  mode?: "deep_research" | "explore"
+): Promise<void> {
+  const user = await getCurrentUser()
+  if (!user || sessionId.startsWith("guest-") || !UUID_RE.test(sessionId)) {
+    return
   }
+  const session = await getOwnedSession(sessionId, user.id)
+  if (!session) return
+
+  const cleanTitle = title.trim().slice(0, 200)
+  const patch: Partial<typeof chatSessions.$inferInsert> = { updatedAt: new Date().toISOString() }
+  if (cleanTitle) patch.title = cleanTitle
+  if (mode === "deep_research" || mode === "explore") patch.mode = mode
+
+  const db = await getDb()
+  await db
+    .update(chatSessions)
+    .set(patch)
+    .where(and(eq(chatSessions.id, sessionId), eq(chatSessions.userId, user.id)))
+    .run()
+}
+
+export async function renameChatSession(sessionId: string, title: string): Promise<void> {
+  return updateChatSessionTitle(sessionId, title)
 }
 
 export async function updateChatSessionPinned(sessionId: string, pinned: boolean): Promise<void> {
-  const supabase = await createClient()
-  const user = await getAuthenticatedUser(supabase)
-
+  const user = await getCurrentUser()
   if (!user || sessionId.startsWith("guest-")) {
     return
   }
+  const session = await getOwnedSession(sessionId, user.id)
+  if (!session) return
 
-  const { error } = await supabase
-    .from("chat_sessions")
-    .update({ pinned })
-    .eq("id", sessionId)
-
-  if (error) {
-    throw new Error(`Failed to update chat session pin status: ${error.message}`)
-  }
+  const db = await getDb()
+  await db
+    .update(chatSessions)
+    .set({ pinned: Boolean(pinned), updatedAt: new Date().toISOString() })
+    .where(and(eq(chatSessions.id, sessionId), eq(chatSessions.userId, user.id)))
+    .run()
 }
 
-/**
- * Gets the requirements for a chat session.
- */
 export async function getSessionRequirements(sessionId: string): Promise<Record<string, unknown>> {
-  const supabase = await createClient()
-  const user = await getAuthenticatedUser(supabase)
-
+  const user = await getCurrentUser()
   if (!user || sessionId.startsWith("guest-")) {
     return {}
   }
-
-  const { data, error } = await supabase
-    .from("chat_sessions")
-    .select("requirements")
-    .eq("id", sessionId)
-    .single()
-
-  if (error) {
-    console.error(`Failed to get session requirements: ${error.message}`)
-    return {}
-  }
-
-  return data?.requirements || {}
+  const session = await getOwnedSession(sessionId, user.id)
+  if (!session) return {}
+  return parseRequirements(session.requirements)
 }

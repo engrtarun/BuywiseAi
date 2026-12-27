@@ -5,13 +5,12 @@ import { useRouter } from "next/navigation";
 import { User, Loader2, ShieldAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { createClient } from "@/lib/supabase/client";
+import { fetchMe, updateMyProfile } from "@/lib/auth-client";
 
 export default function WelcomePage(props: { params: Promise<any>; searchParams: Promise<any> }) {
   const params = use(props.params);
   const searchParams = use(props.searchParams);
   const router = useRouter();
-  const supabase = createClient();
 
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -22,8 +21,8 @@ export default function WelcomePage(props: { params: Promise<any>; searchParams:
   useEffect(() => {
     async function checkSession() {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) {
+        const { user } = await fetchMe();
+        if (!user) {
           router.push("/login");
         } else {
           setLoading(false);
@@ -34,7 +33,7 @@ export default function WelcomePage(props: { params: Promise<any>; searchParams:
       }
     }
     checkSession();
-  }, [supabase, router]);
+  }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,24 +44,13 @@ export default function WelcomePage(props: { params: Promise<any>; searchParams:
     setError(null);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { user } = await fetchMe();
       if (!user) {
         router.push("/login");
         return;
       }
 
-      // Upsert user full_name to profiles table
-      const { error } = await supabase
-        .from("profiles")
-        .upsert({
-          id: user.id,
-          full_name: trimmedName,
-          email: user.email,
-        });
-
-      if (error) {
-        throw error;
-      }
+      await updateMyProfile({ full_name: trimmedName });
 
       // Redirect to chat
       router.push('/');

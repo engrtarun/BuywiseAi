@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { QuickBuyProfile } from "@/types/quickBuyProfile";
 
 const PROFILES_KEY = "buywise_quickbuy_profiles";
@@ -48,28 +47,7 @@ export function useQuickBuyProfiles() {
 
     async function initialize() {
       try {
-        const supabase = createClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        // 1. Get default name if user is logged in
-        let defaultName = "You";
-        if (user) {
-          const fullName = user.user_metadata?.full_name || user.user_metadata?.name;
-          if (fullName) {
-            defaultName = fullName.split(/\s+/)[0];
-          } else {
-            const { data: profile } = await supabase
-              .from("profiles")
-              .select("full_name")
-              .eq("id", user.id)
-              .maybeSingle();
-            if (profile?.full_name) {
-              defaultName = profile.full_name.split(/\s+/)[0];
-            }
-          }
-        }
+        const defaultName = "You";
 
         // 2. Read from localStorage
         const storedProfilesRaw = localStorage.getItem(PROFILES_KEY);
@@ -107,47 +85,6 @@ export function useQuickBuyProfiles() {
               }
             } catch (e) {
               console.error("Failed to migrate legacy quickbuy preferences", e);
-            }
-          } else if (user) {
-            try {
-              const { data: profile } = await supabase
-                .from("profiles")
-                .select("size, budget, sizes, max_budget, preferred_sizes, preferred_categories, preferences")
-                .maybeSingle();
-              if (profile) {
-                const sizes = Array.isArray(profile.sizes)
-                  ? profile.sizes
-                  : typeof profile.size === "string"
-                    ? profile.size.split(",").map((value: string) => value.trim()).filter(Boolean)
-                    : [];
-                const preferredCategories = Array.isArray(profile.preferred_categories)
-                  ? profile.preferred_categories
-                  : Array.isArray(profile.preferences?.preferred_categories)
-                    ? profile.preferences.preferred_categories
-                    : [];
-                const maxBudget = typeof profile.max_budget === "number"
-                  ? profile.max_budget
-                  : typeof profile.budget === "number"
-                    ? profile.budget
-                    : null;
-                if (sizes.length > 0 || preferredCategories.length > 0 || maxBudget !== null) {
-                  const migratedDefault: QuickBuyProfile = {
-                    id: generateUUID(),
-                    name: defaultName,
-                    avatarLabel: getAvatarLabel(defaultName),
-                    sizes,
-                    preferredCategories,
-                    maxBudget,
-                    isDefault: true,
-                    createdAt: new Date().toISOString()
-                  };
-                  localProfiles = [migratedDefault];
-                  activeId = migratedDefault.id;
-                  saveToLocalStorage(localProfiles, activeId);
-                }
-              }
-            } catch (e) {
-              console.error("Failed to migrate from generic profiles table:", e);
             }
           }
         }

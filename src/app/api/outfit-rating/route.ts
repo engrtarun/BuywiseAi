@@ -2,7 +2,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { checkAndIncrementMessageLimit } from "@/app/actions/chat";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth";
 
 const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEYS[0]);
 const GUEST_MODE_KEY = "buywise_guest_mode";
@@ -107,13 +107,9 @@ async function enforceOutfitRatingAccess(req: NextRequest): Promise<{
   response?: NextResponse;
   guestCount?: number;
 }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
-  if (!error && user) {
+  if (user) {
     const limit = await checkAndIncrementMessageLimit();
 
     if (!limit.allowed) {

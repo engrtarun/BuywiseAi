@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { fetchMe, updateMyProfile } from "@/lib/auth-client";
 
 const isBrowser = typeof window !== "undefined";
 
@@ -107,40 +107,31 @@ export function ThemeProvider({ children }: { children: React.ReactNode }): Reac
 
     const syncWithProfile = async () => {
       try {
-        const supabase = createClient();
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        const { user, profile } = await fetchMe();
+        if (!user || !profile) return;
 
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("theme_preference, mode_preference")
-          .eq("id", user.id)
-          .maybeSingle();
+        let updatedTheme = savedTheme;
+        let updatedMode = savedMode;
+        const updatedSeed = savedSeed;
+        let needsUpdateLocal = false;
 
-        if (profile) {
-          let updatedTheme = savedTheme;
-          let updatedMode = savedMode;
-          const updatedSeed = savedSeed;
-          let needsUpdateLocal = false;
+        if (profile.theme_preference && profile.theme_preference !== savedTheme) {
+          updatedTheme = profile.theme_preference;
+          needsUpdateLocal = true;
+        }
+        if (profile.mode_preference && profile.mode_preference !== savedMode) {
+          updatedMode = profile.mode_preference;
+          needsUpdateLocal = true;
+        }
 
-          if (profile.theme_preference && profile.theme_preference !== savedTheme) {
-            updatedTheme = profile.theme_preference;
-            needsUpdateLocal = true;
-          }
-          if (profile.mode_preference && profile.mode_preference !== savedMode) {
-            updatedMode = profile.mode_preference;
-            needsUpdateLocal = true;
-          }
-
-          if (needsUpdateLocal) {
-            setThemeState(updatedTheme);
-            setModeState(updatedMode);
-            setCustomSeedColorState(updatedSeed);
-            applyThemeAndMode(updatedTheme, updatedMode, updatedSeed);
-            localStorage.setItem("buywise-theme", updatedTheme);
-            localStorage.setItem("buywise-mode", updatedMode);
-            localStorage.setItem("buywise_custom_seed_color", updatedSeed);
-          }
+        if (needsUpdateLocal) {
+          setThemeState(updatedTheme);
+          setModeState(updatedMode);
+          setCustomSeedColorState(updatedSeed);
+          applyThemeAndMode(updatedTheme, updatedMode, updatedSeed);
+          localStorage.setItem("buywise-theme", updatedTheme);
+          localStorage.setItem("buywise-mode", updatedMode);
+          localStorage.setItem("buywise_custom_seed_color", updatedSeed);
         }
       } catch (err) {
         console.error("Failed to sync theme with profile:", err);
@@ -164,10 +155,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }): Reac
     applyThemeAndMode(newTheme, mode);
 
     try {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const { user } = await fetchMe();
       if (user) {
-        await supabase.from("profiles").update({ theme_preference: newTheme }).eq("id", user.id);
+        await updateMyProfile({ theme_preference: newTheme });
       }
     } catch (err) {
       console.error("Failed to save theme preference:", err);
@@ -180,10 +170,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }): Reac
     applyThemeAndMode(theme, newMode);
 
     try {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const { user } = await fetchMe();
       if (user) {
-        await supabase.from("profiles").update({ mode_preference: newMode }).eq("id", user.id);
+        await updateMyProfile({ mode_preference: newMode });
       }
     } catch (err) {
       console.error("Failed to save mode preference:", err);

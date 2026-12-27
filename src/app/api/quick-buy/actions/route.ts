@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { and, eq } from "drizzle-orm";
+import { getCurrentUser } from "@/lib/auth";
+import { getDb } from "@/lib/cloudflare";
+import { orders, userSavedProducts } from "@/db/schema";
 
 export async function POST(req: NextRequest) {
   try {
@@ -56,73 +59,88 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const supabase = await createClient();
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
+    const user = await getCurrentUser();
+    if (!user) {
       return NextResponse.json(
         { error: "Unauthorized: Please log in to perform this action." },
         { status: 401 }
       );
     }
 
+    const db = await getDb();
+    const now = new Date().toISOString();
+
     if (action_type === "buy") {
-      // Investor demo support: log order in the orders table
-      const { data, error } = await supabase
-        .from("orders")
-        .insert({
+      const id = crypto.randomUUID();
+      const product = JSON.stringify({
+        id: product_id,
+        name: product_name,
+        price,
+        image_url,
+      });
+      const paymentMethod = "Quick Buy (Swipe)";
+      const status = "completed";
+      await db
+        .insert(orders)
+        .values({ id, userId: user.id, product, paymentMethod, status, createdAt: now, updatedAt: now })
+        .run();
+      return NextResponse.json({
+        success: true,
+        data: {
+          id,
           user_id: user.id,
-          product: {
-            id: product_id,
-            name: product_name,
-            price,
-            image_url,
-          },
-          payment_method: "Quick Buy (Swipe)",
-          status: "completed",
-        })
-        .select()
-        .single();
-
-      if (error) {
-        return NextResponse.json(
-          { error: error.message || "Failed to log order" },
-          { status: 500 }
-        );
-      }
-
-      return NextResponse.json({ success: true, data });
-    }
-
-    // Default action (save to bookmarks/cart)
-    const { data, error } = await supabase
-      .from("user_saved_products")
-      .upsert(
-        {
-          user_id: user.id,
-          product_id,
-          product_name,
-          price,
-          image_url,
-          is_cart,
+          product: { id: product_id, name: product_name, price, image_url },
+          payment_method: paymentMethod,
+          status,
+          created_at: now,
         },
-        { onConflict: "user_id,product_id" }
-      )
-      .select()
-      .single();
-
-    if (error) {
-      return NextResponse.json(
-        { error: error.message || "Failed to save product" },
-        { status: 500 }
-      );
+      });
     }
 
-    return NextResponse.json({ success: true, data });
+    const existing = await db
+      .select()
+      .from(userSavedProducts)
+      .where(and(eq(userSavedProducts.userId, user.id), eq(userSavedProducts.productId, product_id)))
+      .get();
+
+    const rowId = existing?.id || crypto.randomUUID();
+    if (existing) {
+      await db
+        .update(userSavedProducts)
+        .set({ productName: product_name, price, imageUrl: image_url, isCart, updatedAt: now })
+        .where(eq(userSavedProducts.id, existing.id))
+        .run();
+    } else {
+      await db
+        .insert(userSavedProducts)
+        .values({
+          id: rowId,
+          userId: user.id,
+          productId: product_id,
+          productName: product_name,
+          price,
+          imageUrl: image_url,
+          isCart,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        id: rowId,
+        user_id: user.id,
+        product_id,
+        product_name,
+        price,
+        image_url,
+        is_cart,
+        created_at: existing?.createdAt || now,
+        updated_at: now,
+      },
+    });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });
   }
