@@ -610,15 +610,18 @@ export async function* runStreamingWriter(input: WriterInput): AsyncGenerator<st
   }
 
   const groqApiKey = getNextGroqKey();
-  if (!groqApiKey) {
-    throw new Error("No Groq API key available for streaming.");
-  }
+  const formattedHistory = sanitizeHistory(
+    history.slice(0, -1).map((msg) => ({
+      role: msg.role === "assistant" ? "model" : "user",
+      parts: [{ text: msg.content || "" }],
+    }))
+  );
 
   const stream = executeStreamingOrchestration({
     systemInstruction,
-    formattedHistory: [], // Only used by Gemini in orchestrator
+    formattedHistory,
     effectiveUserMessage,
-    groqApiKey,
+    groqApiKey: groqApiKey || undefined,
     historyForGroq: history,
   });
 
