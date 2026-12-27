@@ -1,0 +1,56 @@
+name: README multi-language lint
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'README*.md'
+      - 'config/languages.json'
+      - 'scripts/check-readmes.mjs'
+      - 'tests/readme-languages/**'
+      - '.github/assets/**'
+      - '.github/workflows/readme-lint.yml'
+      - 'package.json'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'README*.md'
+      - 'config/languages.json'
+      - 'scripts/check-readmes.mjs'
+      - 'tests/readme-languages/**'
+      - '.github/assets/**'
+      - '.github/workflows/readme-lint.yml'
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readme-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: README multi-language lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Syntax check
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Multi-language README lint
+        run: node scripts/check-readmes.mjs

@@ -1,0 +1,120 @@
+{
+  "comment": "Single source of truth for the README language bar. Order is display order: English first, Hindi second. scripts/check-readmes.mjs validates every README against this file.",
+  "languages": [
+    {
+      "code": "en",
+      "file": "README.md",
+      "label": "English"
+    },
+    {
+      "code": "hi",
+      "file": "README.hi.md",
+      "label": "हिन्दी"
+    },
+    {
+      "code": "zh",
+      "file": "README.zh.md",
+      "label": "简体中文"
+    },
+    {
+      "code": "zht",
+      "file": "README.zht.md",
+      "label": "繁體中文"
+    },
+    {
+      "code": "ko",
+      "file": "README.ko.md",
+      "label": "한국어"
+    },
+    {
+      "code": "de",
+      "file": "README.de.md",
+      "label": "Deutsch"
+    },
+    {
+      "code": "es",
+      "file": "README.es.md",
+      "label": "Español"
+    },
+    {
+      "code": "fr",
+      "file": "README.fr.md",
+      "label": "Français"
+    },
+    {
+      "code": "it",
+      "file": "README.it.md",
+      "label": "Italiano"
+    },
+    {
+      "code": "da",
+      "file": "README.da.md",
+      "label": "Dansk"
+    },
+    {
+      "code": "ja",
+      "file": "README.ja.md",
+      "label": "日本語"
+    },
+    {
+      "code": "pl",
+      "file": "README.pl.md",
+      "label": "Polski"
+    },
+    {
+      "code": "ru",
+      "file": "README.ru.md",
+      "label": "Русский"
+    },
+    {
+      "code": "bs",
+      "file": "README.bs.md",
+      "label": "Bosanski"
+    },
+    {
+      "code": "ar",
+      "file": "README.ar.md",
+      "label": "العربية"
+    },
+    {
+      "code": "no",
+      "file": "README.no.md",
+      "label": "Norsk"
+    },
+    {
+      "code": "br",
+      "file": "README.br.md",
+      "label": "Português (Brasil)"
+    },
+    {
+      "code": "th",
+      "file": "README.th.md",
+      "label": "ไทย"
+    },
+    {
+      "code": "tr",
+      "file": "README.tr.md",
+      "label": "Türkçe"
+    },
+    {
+      "code": "uk",
+      "file": "README.uk.md",
+      "label": "Українська"
+    },
+    {
+      "code": "bn",
+      "file": "README.bn.md",
+      "label": "বাংলা"
+    },
+    {
+      "code": "gr",
+      "file": "README.gr.md",
+      "label": "Ελληνικά"
+    },
+    {
+      "code": "vi",
+      "file": "README.vi.md",
+      "label": "Tiếng Việt"
+    }
+  ]
+}
