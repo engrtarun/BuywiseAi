@@ -1,10 +1,7 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { NextRequest, NextResponse } from "next/server";
-import { env } from "@/lib/env";
 import { checkAndIncrementMessageLimit } from "@/app/actions/chat";
 import { getCurrentUser } from "@/lib/auth";
-
-const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEYS[0]);
+import { extractJson, qwenChat } from "@/lib/qwen";
 const GUEST_MODE_KEY = "buywise_guest_mode";
 const GUEST_COUNT_KEY = "buywise_guest_message_count";
 const FREE_MESSAGE_LIMIT = 3;
@@ -39,41 +36,28 @@ export async function POST(req: NextRequest) {
 
     const itemsList = body.items.join(", ");
     
-    const prompt = `Act as a savage fashion influencer and rate this outfit combination in 2 lines: [${itemsList}]. Output a numeric match score from 0-100, your 2-line witty commentary, and an array of 1-2 short reasons why the items match or don't match (e.g. "Colors clash", "Perfect for summer", "Fits your style").`;
+    const prompt = `Rate this outfit combination in 2 witty lines: [${itemsList}]. Return ONLY JSON, no markdown: {"score":0-100,"commentary":"2-line witty commentary","reasons":["short reason","short reason"]}`;
 
-    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite" });
-
-    const result = await model.generateContent({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        maxOutputTokens: 200,
-        temperature: 0.8,
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "object" as any, // SchemaType.OBJECT if we imported it, "object" string works in generative-ai
-          properties: {
-            score: { type: "integer" as any },
-            commentary: { type: "string" as any },
-            reasons: { type: "array" as any, items: { type: "string" as any } },
-          },
-          required: ["score", "commentary", "reasons"],
-        },
-      },
+    const responseText = await qwenChat({
+      messages: [
+        { role: "system", content: "You are a witty fashion influencer. Reply with valid JSON only." },
+        { role: "user", content: prompt.slice(0, 600) },
+      ],
+      maxTokens: 130,
+      temperature: 0.8,
+      json: true,
+      timeoutMs: 70_000,
     });
 
-    const responseText = result.response.text();
-    
     // Parse the response with a fallback
     let score = 50;
     let commentary = "Not sure what to say about this fit.";
     let reasons: string[] = ["AI couldn't decide"];
-    try {
-      const parsedData = JSON.parse(responseText.replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim());
-      if (typeof parsedData.score === "number") score = parsedData.score;
+    const parsedData = extractJson<Record<string, any>>(responseText);
+    if (parsedData) {
+      if (typeof parsedData.score === "number") score = Math.max(0, Math.min(100, Math.round(parsedData.score)));
       if (typeof parsedData.commentary === "string") commentary = parsedData.commentary;
-      if (Array.isArray(parsedData.reasons)) reasons = parsedData.reasons;
-    } catch (e) {
-      console.warn("Failed to parse outfit rating JSON", e);
+      if (Array.isArray(parsedData.reasons)) reasons = parsedData.reasons.map(String);
     }
 
     const response = NextResponse.json({ score, commentary, reasons });
@@ -82,17 +66,17 @@ export async function POST(req: NextRequest) {
     
   } catch (error: any) {
     if (isRateLimitError(error)) {
-      console.error("Gemini API rate limit hit in outfit rating.");
+      console.error("Qwen endpoint rate limit hit in outfit rating.");
       const fallbackResponse = NextResponse.json({
         score: 65,
-        commentary: "Gemini is exhausted from too many requests. We'll safely assume this fit is mid. Try again later!",
+        commentary: "Our fashion AI is busy right now. We'll safely assume this fit is mid. Try again later!",
         reasons: ["High traffic volume"]
       });
       applyGuestCountCookie(fallbackResponse, guestCount);
       return fallbackResponse;
     }
 
-    console.error("Gemini API failed in outfit rating:", error);
+    console.error("Qwen API failed in outfit rating:", error);
     const fallbackResponse = NextResponse.json({
       score: 50,
       commentary: "Our fashion AI is currently offline. You do you!",

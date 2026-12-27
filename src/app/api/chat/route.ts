@@ -28,7 +28,6 @@
  *      }
  */
 
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { getFallbackChatResponse } from "@/lib/fallbackResponses";
@@ -36,16 +35,11 @@ import { enforceChatAccess } from "@/lib/chatAccess";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { determineIntent } from "@/lib/agents/router";
 import { searchForProducts, type SearchedProduct } from "@/lib/agents/search";
-import { runWriter } from "@/lib/agents/writer";
 import { executeRerankedSearch } from "@/lib/providers/test-serper";
 import type { RerankedContext } from "@/lib/retrieval/index";
 import { executeGenerativeOrchestration } from "@/lib/guardrails/apiOrchestrator";
 import { checkSemanticCache, storeInSemanticCache } from "@/lib/caching/semanticCache";
-import { getNextGroqKey } from "@/lib/agents/keyManager";
-
-const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEYS[0]);
 
 export const maxDuration = 60;
 
@@ -207,7 +201,6 @@ export async function POST(req: NextRequest) {
           systemInstruction: explanationPrompt,
           formattedHistory,
           effectiveUserMessage: "Provide explanation",
-          groqApiKey: getNextGroqKey(),
           historyForGroq: history.map((m) => ({ role: m.role ?? "user", content: m.content ?? "" }))
         });
 
@@ -434,67 +427,10 @@ export async function POST(req: NextRequest) {
           }, chatId);
 
         } catch (streamErr: any) {
-          console.warn("Switching to Groq streaming fallback orchestration channel...", streamErr.message || streamErr);
-          try {
-            const activeGroqKey = getNextGroqKey();
-            if (!activeGroqKey) throw new Error("Groq credentials pool unavailable.");
-
-            const { EXPLORE_SYSTEM_PROMPT, DEEP_RESEARCH_SYSTEM_PROMPT } = await import('@/lib/agents/writer');
-            const systemInstruction = mode === "deep_research" ? DEEP_RESEARCH_SYSTEM_PROMPT : EXPLORE_SYSTEM_PROMPT;
-
-            const groqResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-              method: "POST",
-              headers: { "Authorization": `Bearer ${activeGroqKey}`, "Content-Type": "application/json" },
-              body: JSON.stringify({
-                model: "llama-3.3-70b-versatile",
-                stream: true,
-                messages: [
-                  { role: "system", content: systemInstruction },
-                  ...userHistory.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content || "" })),
-                  { role: "user", content: userMessage }
-                ]
-              })
-            });
-
-            if (!groqResponse.ok) throw new Error(`Groq stream connection error: ${groqResponse.status}`);
-
-            const reader = groqResponse.body?.getReader();
-            const decoder = new TextDecoder();
-            if (!reader) throw new Error("Failed to extract active reader stream descriptor.");
-
-            let fallbackDataTagFound = false;
-            let fallbackJsonBuffer = "";
-
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-
-              const chunkStr = decoder.decode(value, { stream: true });
-              const lines = chunkStr.split("\n").filter(line => line.trim() !== "");
-
-              for (const line of lines) {
-                if (line.includes("data: [DONE]")) break;
-                if (line.startsWith("data: ")) {
-                  try {
-                    const parsed = JSON.parse(line.slice(6));
-                    const textDelta = parsed.choices[0]?.delta?.content || "";
-                    fullResponse += textDelta;
-                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'chunk', text: textDelta })}\n\n`));
-                  } catch (e) { }
-                }
-              }
-            }
-
-            if (fallbackJsonBuffer.trim()) {
-              try {
-                const parsedProducts = JSON.parse(fallbackJsonBuffer.replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim());
-                controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'metadata', products: parsedProducts })}\n\n`));
-              } catch (err) { }
-            }
-          } catch (fallbackError: any) {
-            console.error("Critical Execution Fault across both pipelines:", fallbackError);
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'chunk', text: `\\n[Stream Interrupted: ${fallbackError.message}]` })}\n\n`));
-          }
+          console.warn("Qwen streaming failed, emitting deterministic fallback:", streamErr?.message || streamErr);
+          const fallbackText = getFallbackChatResponse(userMessage, mode === "deep_research" ? "deep_research" : "explore");
+          fullResponse += fallbackText;
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'chunk', text: fallbackText })}\n\n`));
         } finally {
           controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
           controller.close();

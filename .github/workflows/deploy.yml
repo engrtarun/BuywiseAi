@@ -29,23 +29,23 @@ jobs:
       - name: Build and deploy Worker
         run: npm run deploy
         env:
-          GEMINI_API_KEY: build-placeholder
+          QWEN_API_KEY: build-placeholder
       - name: Sync Worker secrets
         run: |
-          if [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$GOOGLE_CLIENT_SECRET" ] || [ -z "$GEMINI_API_KEY" ]; then
+          if [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$GOOGLE_CLIENT_SECRET" ] || [ -z "$QWEN_API_KEY" ]; then
             echo "Missing required repository secrets" >&2
             exit 1
           fi
           printf '%s' "$GOOGLE_CLIENT_ID" | npx wrangler secret put GOOGLE_CLIENT_ID
           printf '%s' "$GOOGLE_CLIENT_SECRET" | npx wrangler secret put GOOGLE_CLIENT_SECRET
-          printf '%s' "$GEMINI_API_KEY" | npx wrangler secret put GEMINI_API_KEY
-          if [ -n "$GROQ_API_KEY" ]; then
-            printf '%s' "$GROQ_API_KEY" | npx wrangler secret put GROQ_API_KEY
+          printf '%s' "$QWEN_API_KEY" | npx wrangler secret put QWEN_API_KEY
+          if [ -n "$QWEN_BASE_URL" ]; then
+            printf '%s' "$QWEN_BASE_URL" | npx wrangler secret put QWEN_BASE_URL
           fi
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
+          QWEN_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
       - name: Deploy Pages proxy
         run: npx wrangler pages deploy cloudflare/pages-proxy --project-name buywiseai --branch main --commit-dirty=true

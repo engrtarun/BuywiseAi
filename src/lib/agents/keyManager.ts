@@ -1,24 +1,6 @@
 import { env } from "@/lib/env";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 
-let geminiKeyIndex = 0;
-let groqKeyIndex = 0;
 let serperKeyIndex = 0;
-
-export function getNextGeminiClient(): GoogleGenerativeAI {
-  const numKeys = env.GEMINI_API_KEYS.length;
-  const key = env.GEMINI_API_KEYS[geminiKeyIndex % numKeys];
-  geminiKeyIndex++;
-  return new GoogleGenerativeAI(key);
-}
-
-export function getNextGroqKey(): string {
-  if (!env.GROQ_API_KEY || env.GROQ_API_KEY.length === 0) return "";
-  const numKeys = env.GROQ_API_KEY.length;
-  const key = env.GROQ_API_KEY[groqKeyIndex % numKeys];
-  groqKeyIndex++;
-  return key;
-}
 
 const fallbackSerperKeys = [
   "7e1bc4c209c2b980597e5b5e3be408d07082c609",

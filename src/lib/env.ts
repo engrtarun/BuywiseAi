@@ -21,11 +21,17 @@ function gatherKeys(prefix: string, filterFn?: (value: string) => boolean): stri
 }
 
 export const env = {
-  get GEMINI_API_KEYS(): string[] {
-    return gatherKeys("GEMINI_API_KEY");
+  get QWEN_API_KEY(): string {
+    return clean(process.env.QWEN_API_KEY) || clean(process.env.LLM_API_KEY);
   },
-  get GROQ_API_KEY(): string[] {
-    return gatherKeys("GROQ_API_KEY", (key) => key.startsWith("gsk_"));
+  get QWEN_BASE_URL(): string {
+    return clean(process.env.QWEN_BASE_URL);
+  },
+  get QWEN_MODEL(): string {
+    return clean(process.env.QWEN_MODEL);
+  },
+  get QWEN_ENDPOINT_URL(): string {
+    return clean(process.env.QWEN_ENDPOINT_URL);
   },
   get SERPER_API_KEYS(): string[] {
     return gatherKeys("SERPER_API_KEY");

@@ -7,7 +7,7 @@ import { getDb } from "@/lib/cloudflare"
 import { ensureProfile } from "@/lib/profile"
 import { UUID_RE } from "@/lib/security"
 import { chatMessages, chatSessions, profiles } from "@/db/schema"
-import { GoogleGenerativeAI } from "@google/generative-ai"
+import { qwenChat } from "@/lib/qwen"
 
 const DAILY_TOKEN_LIMIT = 20000
 const TOKENS_PER_MESSAGE = 1000
@@ -343,24 +343,15 @@ export async function deleteChatSession(sessionId: string): Promise<void> {
 }
 
 export async function generateChatTitle(message: string): Promise<string> {
-  const apiKey = env.GEMINI_API_KEYS[0]
-  if (!apiKey) return fallbackTitle(message)
-
   try {
-    const genAI = new GoogleGenerativeAI(apiKey)
-    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite" })
+    const prompt = `Summarize the following user message into a concise 3-6 word chat title. Return only the title text, no punctuation at the end, no quotes, no explanation.\n\nUser Message: "${message.slice(0, 400)}"`
 
-    const prompt = `Summarize the following user message into a concise 3-6 word chat title. Return only the title text, no punctuation at the end, no quotes, no explanation.\n\nUser Message: "${message.slice(0, 500)}"`
-
-    const result = await model.generateContent({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        maxOutputTokens: 20,
-      }
-    })
-
-    const response = await result.response
-    const text = response.text().trim()
+    const text = (await qwenChat({
+      messages: [{ role: "user", content: prompt }],
+      maxTokens: 20,
+      temperature: 0.3,
+      timeoutMs: 45_000,
+    })).trim()
 
     let title = text.replace(/^["']|["']$/g, "").replace(/\.$/, "").trim()
     if (title.length > 50) {
