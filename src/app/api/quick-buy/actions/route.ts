@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
     if (existing) {
       await db
         .update(userSavedProducts)
-        .set({ productName: product_name, price, imageUrl: image_url, isCart, updatedAt: now })
+        .set({ productName: product_name, price, imageUrl: image_url, isCart: is_cart, updatedAt: now })
         .where(eq(userSavedProducts.id, existing.id))
         .run();
     } else {
@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
           productName: product_name,
           price,
           imageUrl: image_url,
-          isCart,
+          isCart: is_cart,
           createdAt: now,
           updatedAt: now,
         })

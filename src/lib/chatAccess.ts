@@ -4,8 +4,6 @@ import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/cloudflare";
 import { profiles } from "@/db/schema";
 
-const DAILY_TOKEN_LIMIT = 20000;
-
 export interface ChatAccessResult {
   response: NextResponse | null;
   isGuest: boolean;
@@ -28,18 +26,6 @@ export async function enforceChatAccess(_req?: Request): Promise<ChatAccessResul
       .get();
 
     const tokensUsed = profile?.tokensUsed ?? 0;
-    // Daily limit check is intentionally disabled for unlimited messages.
-    if (false && tokensUsed >= DAILY_TOKEN_LIMIT) {
-      return {
-        response: NextResponse.json(
-          { error: "Daily limit reached — resets at 12:00 AM" },
-          { status: 429 }
-        ),
-        isGuest: false,
-        user: { id: user.id, email: user.email },
-      };
-    }
-
     return { response: null, isGuest: false, user: { id: user.id, email: user.email } };
   } catch (error) {
     console.error("[enforceChatAccess] Access check failed:", error);
