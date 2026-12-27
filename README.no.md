@@ -1,5 +1,10 @@
 <p align="center">
-  <a href="https://github.com/engrtarun/BuywiseAi"><strong>BuyWise AI</strong></a>
+  <a href="https://github.com/engrtarun/BuywiseAi">
+    <picture>
+      <source srcset=".github/assets/logo-dark.svg" media="(prefers-color-scheme: dark)">
+      <img src=".github/assets/logo-light.svg" alt="BuyWise AI logo" width="420">
+    </picture>
+  </a>
 </p>
 
 <p align="center">Slutt å søke. Begynn å bestemme.</p>
