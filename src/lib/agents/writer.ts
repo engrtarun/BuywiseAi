@@ -133,7 +133,16 @@ function normalizeResponse(
 
   if (parsed.ui_type === "explore_carousel" || parsed.ui_type === "carousel") {
     if (products.length === 0) {
-      return JSON.stringify(fallbackOutput(mode, products, userMessage, sessionContext));
+      // Qwen often picks carousel even when PRODUCTS: none; keep its advice as text.
+      const advice = [parsed.headline, parsed.deep_dive]
+        .filter((part) => typeof part === "string" && part.trim())
+        .map((part) => String(part).trim())
+        .join(" ");
+      return JSON.stringify({
+        ui_type: "text_response",
+        text: advice || fallbackOutput(mode, products, userMessage, sessionContext).text,
+        fingerprint: fp,
+      });
     }
     return JSON.stringify({
       ui_type: "explore_carousel",
