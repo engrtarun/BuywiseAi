@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { qwenChat } from "@/lib/qwen";
 
 export async function POST(req: Request) {
+  let prompt = "";
   try {
-    const { prompt } = await req.json();
+    const body = await req.json();
+    prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
 
     if (!prompt) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
@@ -32,6 +34,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ enhancedPrompt: cleaned });
   } catch (error) {
     console.error("[EnhancePrompt] Error:", error);
+    if (prompt) {
+      return NextResponse.json({
+        enhancedPrompt: `${prompt} with good quality, reliable performance, and good value for money`,
+        fallback: true,
+      });
+    }
     return NextResponse.json(
       { error: "Failed to enhance prompt" },
       { status: 500 }

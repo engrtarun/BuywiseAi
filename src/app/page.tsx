@@ -788,20 +788,13 @@ export default function Page() {
         return;
       }
  
-      let limitStatus;
       if (!isGuest) {
-        try {
-          limitStatus = await checkAndIncrementMessageLimit();
-          applyLimitStatus(limitStatus);
-          setDailyLimitMessage(limitStatus.message);
- 
-          if (!limitStatus.allowed) {
-            return;
-          }
-        } catch (err) {
-          console.error("Failed to check daily message limit:", err);
-          return;
-        }
+        checkAndIncrementMessageLimit()
+          .then((limitStatus) => {
+            applyLimitStatus(limitStatus);
+            setDailyLimitMessage(limitStatus.message);
+          })
+          .catch((err) => console.error("Failed to check daily message limit:", err));
       }
  
       const userMsg: Message = { id: generateId(), role: "user", content };
@@ -841,10 +834,6 @@ export default function Page() {
                 mode: selectedMode,
                 requirements: {},
               };
-              // Persist user message to Supabase
-              await apiSendMessage(newId, "user", content);
-              // Also set title of the chat in Supabase
-              await updateChatSessionTitle(newId, generateTitle(content), selectedMode);
             } catch (sessionErr) {
               console.warn("Failed to create chat session, falling back to temporary chat:", sessionErr);
               newId = generateId();
@@ -864,7 +853,16 @@ export default function Page() {
           setChatSessions((prev) => [newSession, ...prev]);
           setActiveChatId(newId);
           history = [];
- 
+
+          if (!newSession.isTemporary) {
+            apiSendMessage(newId, "user", content).catch((err) =>
+              console.error("Failed to persist user message:", err)
+            );
+            updateChatSessionTitle(newId, generateTitle(content), selectedMode).catch((err) =>
+              console.error("Failed to persist chat title:", err)
+            );
+          }
+
         } else {
           // Appending to the active session
           chatIdToUpdate = activeChatId;
@@ -902,8 +900,10 @@ export default function Page() {
           );
  
           if (!session?.isTemporary) {
-            // Persist user message to Supabase
-            await apiSendMessage(activeChatId, "user", content);
+            // Persist user message to Supabase without blocking the reply
+            apiSendMessage(activeChatId, "user", content).catch((err) =>
+              console.error("Failed to persist user message:", err)
+            );
  
             // If the session title was default "New Chat", rename it with the first message title
             if (session && (session.title === "New Chat" || !session.title || isFirst)) {
@@ -912,7 +912,9 @@ export default function Page() {
               setChatSessions((prev) =>
                 prev.map((s) => (s.id === activeChatId ? { ...s, title: newTitle, mode: selectedMode } : s))
               );
-              await updateChatSessionTitle(activeChatId, newTitle, selectedMode);
+              updateChatSessionTitle(activeChatId, newTitle, selectedMode).catch((err) =>
+                console.error("Failed to persist chat title:", err)
+              );
             }
           }
         }
