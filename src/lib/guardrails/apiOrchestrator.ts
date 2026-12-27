@@ -46,7 +46,7 @@ export async function* executeStreamingOrchestration(input: OrchestratorInput): 
     
     // Fallback to Gemini Streaming
     const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       systemInstruction: input.systemInstruction,
     });
     
@@ -123,7 +123,7 @@ export async function executeGenerativeOrchestration(input: OrchestratorInput): 
   // 1. Primary Engine Execution (Google Gemini)
   try {
     const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       systemInstruction: input.systemInstruction,
     });
 
