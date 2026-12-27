@@ -350,6 +350,7 @@ export async function generateChatTitle(message: string): Promise<string> {
       messages: [{ role: "user", content: prompt }],
       maxTokens: 20,
       temperature: 0.3,
+      json: false,
       timeoutMs: 45_000,
     })).trim()
 

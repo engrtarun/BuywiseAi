@@ -20,6 +20,7 @@ export async function POST(req: Request) {
       ],
       maxTokens: 110,
       temperature: 0.6,
+      json: false,
       timeoutMs: 60_000,
     });
 

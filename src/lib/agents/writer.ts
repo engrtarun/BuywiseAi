@@ -248,8 +248,13 @@ async function generateReply(
 
   // One inline search turn if Explore mode asked for a search without products.
   if (mode === "explore" && parsed?.ui_type === "search_intent" && products.length === 0 && typeof parsed.query === "string") {
-    const { searchForProducts } = await import("@/lib/agents/search");
-    products = await searchForProducts(parsed.query, 6);
+    try {
+      const { searchForProducts } = await import("@/lib/agents/search");
+      products = await searchForProducts(parsed.query, 6);
+    } catch (error) {
+      console.warn("[writer] Product search unavailable:", error);
+      products = [];
+    }
     if (products.length > 0) {
       const retrySystem = buildWriterSystemPrompt(mode, input.userMessage, products, input.sessionContext, input.isRegenerate);
       const retryRaw = await qwenChat({
@@ -265,6 +270,23 @@ async function generateReply(
       });
       return normalizeResponse(extractJson<Record<string, any>>(retryRaw), mode, products, input.userMessage, input.sessionContext);
     }
+    // Live product search is unavailable (no working shopping API keys).
+    // Still give useful advice instead of failing the chat.
+    const adviceRaw = await qwenChat({
+      messages: [
+        {
+          role: "system",
+          content: `You are BuyWise AI. Live product listings are unavailable right now. Reply in the same language as the user with 2-3 friendly sentences of practical buying advice for their request, plus 2-3 things to check before buying. Do not invent specific prices or links. Return ONLY valid JSON: {"ui_type":"text_response","text":"your advice","fingerprint":{"language":"English or Hinglish","tone":"friendly","verbosity":"short"}}`,
+        },
+        ...trimHistory(input.history, 2, 300),
+        { role: "user", content: input.userMessage.slice(0, 400) },
+      ],
+      maxTokens: 140,
+      temperature: 0.4,
+      json: true,
+      timeoutMs: 82_000,
+    });
+    return normalizeResponse(extractJson<Record<string, any>>(adviceRaw), mode, [], input.userMessage, input.sessionContext);
   }
 
   return normalizeResponse(parsed, mode, products, input.userMessage, input.sessionContext);
