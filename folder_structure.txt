@@ -18,7 +18,6 @@ BuywiseAi
     │   ├── file.svg
     │   ├── globe.svg
     │   ├── next.svg
-    │   ├── vercel.svg
     │   └── window.svg
     ├── src
     │   ├── app
@@ -233,7 +232,6 @@ BuywiseAi
     ├── EXPLORE_MODE_ARCHITECTURE.md
     ├── folder_structure.txt
     ├── guardrails_spec.txt
-    ├── netlify.toml
     ├── next-env.d.ts
     ├── next.config.ts
     ├── output.html

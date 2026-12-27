@@ -6,8 +6,7 @@
 # Environment variables contain sensitive secrets (API keys, etc.).
 # NEVER remove this rule. Committing .env files is a security risk and 
 # will be blocked by GitHub Push Protection.
-# For Netlify deployments, add your Environment Variables directly in the 
-# Netlify Dashboard (Site Settings > Environment Variables), NOT in code!
+# For Cloudflare Workers deployments, add Environment Variables in the Cloudflare dashboard or GitHub secrets, NOT in code!
 # =========================================================================
 .env
 .env.*
@@ -48,9 +47,6 @@ yarn-error.log*
 .env.local
 !.env.example
 
-# vercel
-.vercel
-
 # typescript
 *.tsbuildinfo
 next-env.d.ts
@@ -72,5 +68,3 @@ gemini_raw_error.txt
 *_debug.txt
 *_error.txt
 
-# Local Netlify folder
-.netlify
