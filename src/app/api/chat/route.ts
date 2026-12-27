@@ -36,7 +36,6 @@ import { enforceChatAccess } from "@/lib/chatAccess";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { createClient } from "@/lib/supabase/server";
 import { determineIntent } from "@/lib/agents/router";
 import { searchForProducts, type SearchedProduct } from "@/lib/agents/search";
 import { runWriter } from "@/lib/agents/writer";
@@ -123,21 +122,25 @@ export async function POST(req: NextRequest) {
       memory: {}
     };
 
-    if (fs.existsSync(contextFilePath)) {
-      try {
-        const fileContent = fs.readFileSync(contextFilePath, "utf8");
-        const parsed = JSON.parse(fileContent);
-        backendContext = {
-          chatId: parsed.chatId || chatId,
-          messageCount: parsed.messageCount ?? history.length,
-          lastActive: parsed.lastActive || new Date().toISOString(),
-          history: isRegenerate ? (history || []) : (parsed.history || history || []),
-          context: { ...parsed.context, ...requirements },
-          memory: parsed.memory || {}
-        };
-      } catch (e) {
-        console.warn("Failed to parse backend JSON file:", e);
+    try {
+      if (fs.existsSync(contextFilePath)) {
+        try {
+          const fileContent = fs.readFileSync(contextFilePath, "utf8");
+          const parsed = JSON.parse(fileContent);
+          backendContext = {
+            chatId: parsed.chatId || chatId,
+            messageCount: parsed.messageCount ?? history.length,
+            lastActive: parsed.lastActive || new Date().toISOString(),
+            history: isRegenerate ? (history || []) : (parsed.history || history || []),
+            context: { ...parsed.context, ...requirements },
+            memory: parsed.memory || {}
+          };
+        } catch (e) {
+          console.warn("Failed to parse backend JSON file:", e);
+        }
       }
+    } catch (e) {
+      console.warn("Backend context file unavailable; using request history:", e);
     }
 
     // Append current user message to backend history if not present

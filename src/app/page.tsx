@@ -9,7 +9,6 @@ import { useGuestAccess } from "@/hooks/useGuestAccess";
 import { useDailyMessageLimit } from "@/hooks/useDailyMessageLimit";
 import { useTheme } from "@/hooks/useTheme";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
-import { createClient } from "@/lib/supabase/client";
 import { CartLoadingSpinner } from "@/components/ui/CartLoadingSpinner";
 
 import {
@@ -23,6 +22,7 @@ import {
   checkAndIncrementMessageLimit,
   updateSessionRequirements,
   updateChatSessionPinned,
+  updateChatSessionTitle,
 } from "@/app/actions/chat";
 
 import { parsePartialJson } from "@/utils/jsonRepair";
@@ -844,25 +844,7 @@ export default function Page() {
               // Persist user message to Supabase
               await apiSendMessage(newId, "user", content);
               // Also set title of the chat in Supabase
-              const supabase = createClient();
-              const updatePayload: any = { title: generateTitle(content), mode: selectedMode };
-              let { error } = await supabase
-                .from("chat_sessions")
-                .update(updatePayload)
-                .eq("id", newId);
-              
-              // Graceful fallback if remote DB is missing the 'mode' column
-              if (error && error.message.includes("'mode' column")) {
-                console.warn("Graceful fallback: 'mode' column missing, updating without it.");
-                delete updatePayload.mode;
-                const fallbackResult = await supabase
-                  .from("chat_sessions")
-                  .update(updatePayload)
-                  .eq("id", newId);
-                error = fallbackResult.error;
-              }
-  
-              if (error) console.error("Failed to update session title in Supabase:", error.message);
+              await updateChatSessionTitle(newId, generateTitle(content), selectedMode);
             } catch (sessionErr) {
               console.warn("Failed to create chat session, falling back to temporary chat:", sessionErr);
               newId = generateId();
@@ -930,22 +912,7 @@ export default function Page() {
               setChatSessions((prev) =>
                 prev.map((s) => (s.id === activeChatId ? { ...s, title: newTitle, mode: selectedMode } : s))
               );
-              const supabase = createClient();
-              const updatePayload: any = { title: newTitle, mode: selectedMode };
-              const { error } = await supabase
-                .from("chat_sessions")
-                .update(updatePayload)
-                .eq("id", activeChatId);
-
-              // Graceful fallback if remote DB is missing the 'mode' column
-              if (error && error.message.includes("'mode' column")) {
-                console.warn("Graceful fallback: 'mode' column missing, updating without it.");
-                delete updatePayload.mode;
-                await supabase
-                  .from("chat_sessions")
-                  .update(updatePayload)
-                  .eq("id", activeChatId);
-              }
+              await updateChatSessionTitle(activeChatId, newTitle, selectedMode);
             }
           }
         }
@@ -962,11 +929,7 @@ export default function Page() {
             );
             
             // Persist the generated title to Supabase
-            const supabase = createClient();
-            await supabase
-              .from("chat_sessions")
-              .update({ title: generatedTitle })
-              .eq("id", chatIdToUpdate);
+            await updateChatSessionTitle(chatIdToUpdate, generatedTitle);
           }).catch((err) => {
             console.error("Background title generation failed:", err);
           });

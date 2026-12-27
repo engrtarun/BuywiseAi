@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { fetchMe } from "@/lib/auth-client";
 
 export interface UserProfile {
   id?: string;
@@ -25,25 +25,17 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshProfile = async () => {
-    const supabase = createClient();
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { user, profile: data } = await fetchMe();
       if (!user) {
         setProfile(null);
-        setLoading(false);
         return;
       }
 
-      const { data } = await supabase
-        .from("profiles")
-        .select("full_name, avatar_url, email, size, budget")
-        .eq("id", user.id)
-        .maybeSingle();
-
       setProfile({
         id: user.id,
-        full_name: data?.full_name || user.user_metadata?.full_name || user.user_metadata?.name || null,
-        avatar_url: data?.avatar_url || user.user_metadata?.avatar_url || user.user_metadata?.picture || null,
+        full_name: data?.full_name || user.name || null,
+        avatar_url: data?.avatar_url || user.picture || null,
         email: data?.email || user.email || null,
         size: data?.size || null,
         budget: typeof data?.budget === "number" ? data.budget : null,

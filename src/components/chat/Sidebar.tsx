@@ -3,7 +3,8 @@
 import React, { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { fetchMe, signOutClient } from "@/lib/auth-client";
+import { renameChatSession } from "@/app/actions/chat";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Search, Menu, Camera, Palette, Check, MoreVertical, Pencil, Ghost, LogOut, Shirt, Sparkles, UserCog, Pin, Keyboard } from "lucide-react";
@@ -524,17 +525,8 @@ function ChatHistoryItem({ session, isActive, onSelect, onDelete, onRename, onTo
       onRename(session.id, trimmed);
     }
 
-    // Call Supabase update
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("chat_sessions")
-        .update({ title: trimmed })
-        .eq("id", session.id);
-
-      if (error) {
-        console.error("Failed to rename chat in Supabase:", error.message);
-      }
+      await renameChatSession(session.id, trimmed);
     } catch (err) {
       console.error("Failed to rename chat:", err);
     }
@@ -720,7 +712,6 @@ function SidebarContent({
 }) {
   const [searchQuery, setSearchQuery] = React.useState("");
   const router = useRouter();
-  const supabase = createClient();
 
   const [profile, setProfile] = React.useState<{
     full_name: string | null;
@@ -743,31 +734,16 @@ function SidebarContent({
 
   useEffect(() => {
     async function loadUserProfile() {
-      if (!supabase) {
-        setLoadingProfile(false);
-        return;
-      }
-
       try {
-        const { data: { user } } = await supabase.auth.getUser();
+        const { user, profile: data } = await fetchMe();
         if (!user) {
           setLoadingProfile(false);
           return;
         }
 
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("full_name, avatar_url, email, size, budget")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        if (error) {
-          console.error("Error fetching profile:", error);
-        }
-
         setProfile({
-          full_name: data?.full_name || user.user_metadata?.full_name || user.user_metadata?.name || null,
-          avatar_url: data?.avatar_url || user.user_metadata?.avatar_url || user.user_metadata?.picture || null,
+          full_name: data?.full_name || user.name || null,
+          avatar_url: data?.avatar_url || user.picture || null,
           email: data?.email || user.email || null,
           size: data?.size || null,
           budget: typeof data?.budget === "number" ? data.budget : null,
@@ -780,7 +756,7 @@ function SidebarContent({
     }
 
     loadUserProfile();
-  }, [supabase]);
+  }, []);
 
   const calculateCompletion = () => {
     if (!profile) return 0;
@@ -829,7 +805,7 @@ function SidebarContent({
   }, []);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await signOutClient();
     router.push("/login");
   };
 

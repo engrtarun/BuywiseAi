@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { QuickBuyProduct } from "@/lib/quickBuyMockData";
 import { useQuickBuyProfiles } from "@/hooks/useQuickBuyProfiles";
 

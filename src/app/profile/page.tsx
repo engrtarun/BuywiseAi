@@ -2,13 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { fetchMe, updateMyProfile } from "@/lib/auth-client";
 import { ArrowLeft, User, Mail, DollarSign, Tag, Loader2, Upload, CheckCircle, Zap } from "lucide-react";
 import { usePremium } from "@/contexts/PremiumContext";
 
 export default function ProfilePage() {
   const router = useRouter();
-  const supabase = createClient();
   const { openPremium } = usePremium();
 
   const [loading, setLoading] = useState(true);
@@ -17,7 +16,6 @@ export default function ProfilePage() {
   const [success, setSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState({
     full_name: "",
     email: "",
@@ -29,27 +27,16 @@ export default function ProfilePage() {
   useEffect(() => {
     async function loadProfile() {
       try {
-        const { data: { user } } = await supabase.auth.getUser();
+        const { user, profile: data } = await fetchMe();
         if (!user) {
           router.push("/login");
           return;
         }
-        setUser(user);
-
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("full_name, avatar_url, email, size, budget")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        if (error) {
-          console.error("Error loading profile:", error);
-        }
 
         setProfile({
-          full_name: data?.full_name || user.user_metadata?.full_name || user.user_metadata?.name || "",
+          full_name: data?.full_name || user.name || "",
           email: data?.email || user.email || "",
-          avatar_url: data?.avatar_url || user.user_metadata?.avatar_url || user.user_metadata?.picture || "",
+          avatar_url: data?.avatar_url || user.picture || "",
           size: data?.size || "M",
           budget: typeof data?.budget === "number" ? data.budget : 5000,
         });
@@ -61,7 +48,7 @@ export default function ProfilePage() {
     }
 
     loadProfile();
-  }, [router, supabase]);
+  }, [router]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,18 +57,12 @@ export default function ProfilePage() {
     setSuccess(false);
 
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .upsert({
-          id: user.id,
-          full_name: profile.full_name,
-          email: profile.email,
-          avatar_url: profile.avatar_url,
-          size: profile.size,
-          budget: Number(profile.budget),
-        });
-
-      if (error) throw error;
+      await updateMyProfile({
+        full_name: profile.full_name,
+        avatar_url: profile.avatar_url || null,
+        size: profile.size,
+        budget: Number(profile.budget),
+      });
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (err: any) {
@@ -99,46 +80,24 @@ export default function ProfilePage() {
     setErrorMsg(null);
 
     try {
-      // 1. Ensure avatars bucket exists
-      const { data: buckets } = await supabase.storage.listBuckets();
-      const hasAvatars = buckets?.some((b: { name: string }) => b.name === "avatars");
-
-      if (!hasAvatars) {
-        // Attempt to create bucket
-        const { error: bucketError } = await supabase.storage.createBucket("avatars", {
-          public: true,
-          allowedMimeTypes: ["image/*"],
-          fileSizeLimit: 2097152, // 2MB
-        });
-        if (bucketError) {
-          console.warn("Storage bucket 'avatars' could not be created or already exists:", bucketError.message);
-        }
+      if (!file.type.startsWith("image/")) {
+        throw new Error("Please choose an image file.");
+      }
+      if (file.size > 1_500_000) {
+        throw new Error("Image must be smaller than 1.5 MB.");
+      }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Failed to read image."));
+        reader.readAsDataURL(file);
+      });
+      if (!dataUrl.startsWith("data:image/")) {
+        throw new Error("Invalid image file.");
       }
 
-      // 2. Upload file
-      const fileExt = file.name.split(".").pop();
-      const filePath = `${user.id}/${Date.now()}.${fileExt}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("avatars")
-        .upload(filePath, file, { upsert: true });
-
-      if (uploadError) throw uploadError;
-
-      // 3. Get Public URL
-      const { data: { publicUrl } } = supabase.storage
-        .from("avatars")
-        .getPublicUrl(filePath);
-
-      // 4. Update local state and profiles table
-      setProfile((prev) => ({ ...prev, avatar_url: publicUrl }));
-      
-      const { error: updateError } = await supabase
-        .from("profiles")
-        .update({ avatar_url: publicUrl })
-        .eq("id", user.id);
-
-      if (updateError) throw updateError;
+      setProfile((prev) => ({ ...prev, avatar_url: dataUrl }));
+      await updateMyProfile({ avatar_url: dataUrl });
 
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
@@ -160,7 +119,7 @@ export default function ProfilePage() {
   return (
     <div className="min-h-screen bg-bg-main text-text-primary-light font-sans flex flex-col items-center p-4 sm:p-8">
       <div className="w-full max-w-lg bg-white/[0.03] border border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300">
-        
+
         {/* Back Button */}
         <button
           onClick={() => router.push('/')}
@@ -179,7 +138,7 @@ export default function ProfilePage() {
               Manage your personal shopping preferences and details.
             </p>
           </div>
-          
+
           <div className="flex flex-col items-end gap-1">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-bold text-white/70">
               Account Status: Free Explorer

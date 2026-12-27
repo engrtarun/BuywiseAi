@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { fetchMe } from "@/lib/auth-client";
 
 /* ── Constants ──────────────────────────────────────── */
 const GUEST_MODE_KEY = "buywise_guest_mode";
@@ -54,13 +54,8 @@ export function useGuestAccess() {
     setGuestMessageCount(readLocalInt(GUEST_COUNT_KEY, 0));
 
     const checkAuthAndClearIfLoggedin = async () => {
-      const supabase = createClient();
-      if (!supabase) {
-        return;
-      }
-
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session && !session.user?.is_anonymous) {
+      const { user } = await fetchMe();
+      if (user) {
         console.log("[useGuestAccess] User is authenticated. Resetting guest state.");
         resetGuestAccess();
       }
@@ -68,22 +63,12 @@ export function useGuestAccess() {
 
     checkAuthAndClearIfLoggedin();
 
-    const supabase = createClient();
-    if (supabase) {
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((event: any, session: any) => {
-        if ((event === 'SIGNED_IN' || session) && !session?.user?.is_anonymous) {
-          console.log("[useGuestAccess] Auth state changed to signed in. Resetting guest state.");
-          resetGuestAccess();
-        } else if (event === 'SIGNED_OUT') {
-           // On sign out, they become a guest again, but we don't necessarily want to enter guest mode with the modal automatically.
-           // Setting isGuest to true might be desired if we want strict guest limits immediately.
-        }
-      });
-
-      return () => {
-        subscription.unsubscribe();
-      };
-    }
+    const onAuthChanged = async () => {
+      const { user } = await fetchMe();
+      if (user) resetGuestAccess();
+    };
+    window.addEventListener("bw-auth-changed", onAuthChanged);
+    return () => window.removeEventListener("bw-auth-changed", onAuthChanged);
   }, [resetGuestAccess]);
 
   /* Derived */
