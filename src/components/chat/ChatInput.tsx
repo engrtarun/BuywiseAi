@@ -78,6 +78,7 @@ export function ChatInput({
   const [plusButtonRect, setPlusButtonRect] = useState<DOMRect | null>(null);
   const { openPremium } = usePremium();
   const [showUpgradeToast, setShowUpgradeToast] = useState(false);
+  const [isEnhancing, setIsEnhancing] = useState(false);
   
   // Slash command state
   const [showSlashCommands, setShowSlashCommands] = useState(false);
@@ -233,12 +234,14 @@ export function ChatInput({
   };
 
   const handleEnhancePrompt = async () => {
-    if (!inputText.trim()) return;
+    const prompt = inputText.trim();
+    if (!prompt || isEnhancing) return;
+    setIsEnhancing(true);
     try {
       const res = await fetch("/api/enhance-prompt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: inputText.trim() })
+        body: JSON.stringify({ prompt })
       });
       if (res.ok) {
         const data = await res.json();
@@ -248,6 +251,8 @@ export function ChatInput({
       }
     } catch (err) {
       console.error("Failed to enhance prompt:", err);
+    } finally {
+      setIsEnhancing(false);
     }
   };
 
@@ -368,12 +373,12 @@ export function ChatInput({
                   <button
                     type="button"
                     onClick={handleEnhancePrompt}
-                    disabled={!inputText.trim()}
+                    disabled={!inputText.trim() || isEnhancing}
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-primary bg-primary/10 hover:bg-primary/20 transition-colors active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border border-primary/20"
                     aria-label="Enhance Prompt"
                   >
-                    <Sparkles className="size-4" />
-                    <span className="text-xs font-bold font-sans">Enhance</span>
+                    <Sparkles className={`size-4 ${isEnhancing ? "animate-pulse" : ""}`} />
+                    <span className="text-xs font-bold font-sans">{isEnhancing ? "Enhancing..." : "Enhance"}</span>
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="top">Make prompt more descriptive</TooltipContent>

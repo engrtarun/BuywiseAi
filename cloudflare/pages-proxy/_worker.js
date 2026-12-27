@@ -9,6 +9,10 @@ export default {
     const headers = new Headers(request.headers);
     headers.set("x-forwarded-host", url.host);
     headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
+    // Next.js Server Actions compare Origin with the Worker host; rewrite only actions.
+    if (headers.get("next-action")) {
+      headers.set("origin", TARGET_ORIGIN);
+    }
 
     const init = {
       method: request.method,
