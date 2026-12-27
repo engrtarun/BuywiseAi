@@ -296,7 +296,7 @@ export async function runWriter(input: WriterInput): Promise<WriterOutput> {
 
   const genAI = getNextGeminiClient();
   const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash",
+    model: "gemini-3.5-flash-lite",
     systemInstruction,
   });
 
@@ -573,7 +573,7 @@ export async function* runStreamingWriter(input: WriterInput): AsyncGenerator<st
     try {
       const genAI = getNextGeminiClient();
       const model = genAI.getGenerativeModel({
-        model: "gemini-2.5-flash",
+        model: "gemini-3.5-flash-lite",
         systemInstruction,
         generationConfig: { responseMimeType: "application/json" }
       });

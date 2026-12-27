@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     
     const prompt = `Act as a savage fashion influencer and rate this outfit combination in 2 lines: [${itemsList}]. Output a numeric match score from 0-100, your 2-line witty commentary, and an array of 1-2 short reasons why the items match or don't match (e.g. "Colors clash", "Perfect for summer", "Fits your style").`;
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite" });
 
     const result = await model.generateContent({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
