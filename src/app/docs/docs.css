@@ -2193,6 +2193,32 @@ a.bw-issue-title:hover {
   }
 }
 
+@media (min-width: 1024px) {
+  .bw-sidebar {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bw-mobile-tabs {
+    display: none;
+  }
+
+  .bw-main {
+    max-width: 880px;
+    padding: 52px 44px 112px;
+  }
+
+  .bw-docs [id] {
+    scroll-margin-top: 86px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .bw-toc {
+    display: block;
+  }
+}
+
 @media (max-width: 1023px) {
   .bw-header-inner {
     height: 56px;
