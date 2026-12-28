@@ -7,7 +7,7 @@ import { fetchMe, signOutClient } from "@/lib/auth-client";
 import { renameChatSession } from "@/app/actions/chat";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Search, Menu, Camera, Palette, Check, MoreVertical, Pencil, Ghost, LogOut, Shirt, Sparkles, UserCog, Pin, Keyboard } from "lucide-react";
+import { Search, Menu, Camera, Palette, Check, MoreVertical, Pencil, Ghost, LogOut, Shirt, Sparkles, UserCog, Pin, Keyboard, BookOpen, Newspaper } from "lucide-react";
 import { ChatSession, ChatMode } from "@/types/chat";
 import { useSidebarResize } from "./useSidebarResize";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
@@ -892,6 +892,32 @@ function SidebarContent({
                 {!isCollapsed && <span className="truncate flex-1 text-left">Virtual Wardrobe</span>}
               </button>
             </Tooltip>
+
+            <Tooltip text="Docs" isCollapsed={isCollapsed}>
+              <button
+                onClick={() => { router.push('/docs'); onClose(); }}
+                className={`
+                  flex items-center gap-2.5 rounded-xl font-sans text-[13px] text-text-primary-dark hover:bg-white/[0.06] transition-all cursor-pointer group select-none
+                  ${isCollapsed ? "size-10 justify-center" : "w-full px-3 py-2.5"}
+                `}
+              >
+                <BookOpen className="size-4 shrink-0 text-text-secondary group-hover:text-brand-accent group-hover:scale-110 transition-transform" />
+                {!isCollapsed && <span className="truncate flex-1 text-left">Docs</span>}
+              </button>
+            </Tooltip>
+
+            <Tooltip text="What's New" isCollapsed={isCollapsed}>
+              <button
+                onClick={() => { router.push('/docs/whatsnew'); onClose(); }}
+                className={`
+                  flex items-center gap-2.5 rounded-xl font-sans text-[13px] text-text-primary-dark hover:bg-white/[0.06] transition-all cursor-pointer group select-none
+                  ${isCollapsed ? "size-10 justify-center" : "w-full px-3 py-2.5"}
+                `}
+              >
+                <Newspaper className="size-4 shrink-0 text-text-secondary group-hover:text-brand-accent group-hover:scale-110 transition-transform" />
+                {!isCollapsed && <span className="truncate flex-1 text-left">What&apos;s New</span>}
+              </button>
+            </Tooltip>
           </div>
 
           <SearchField 
@@ -1032,7 +1058,6 @@ function SidebarContent({
               </button>
               
               {/* Flyout submenu */}
-              {console.log('Help submenu rendered') as any}
               <div className="
                 absolute left-full bottom-0 w-48 bg-dropdown-bg border border-line-ondark rounded-xl p-1.5 shadow-xl
                 opacity-0 -translate-x-2 pointer-events-none z-50
@@ -1040,27 +1065,25 @@ function SidebarContent({
                 transition-all duration-200 flex flex-col gap-1
                 before:absolute before:content-[''] before:-left-3 before:top-0 before:bottom-0 before:w-3
               ">
-                <a 
-                  href="#" 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    console.log('Help center clicked!');
-                    // TODO: Replace # with actual help documentation URL
+                <button
+                  type="button"
+                  onClick={() => {
                     setMenuOpen(false);
+                    onClose();
+                    router.push('/docs');
                   }}
                   className="group/item flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-[12px] font-sans text-text-primary-dark hover:bg-white/[0.06] transition-all select-none cursor-pointer"
                 >
                   <HelpIcon className="size-3.5 text-text-secondary group-hover/item:text-marigold transition-colors" />
                   <span className="select-none">Help center</span>
-                </a>
-                <a 
-                  href="mailto:support@buywiseai.com?subject=Bug Report"
+                </button>
+                <a
+                  href="https://github.com/engrtarun/BuywiseAi/issues/new/choose"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => {
-                    console.log('Report a bug clicked!');
-                    // TODO: Update email address or replace with actual bug report form URL
                     setMenuOpen(false);
+                    onClose();
                   }}
                   className="group/item flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-[12px] font-sans text-text-primary-dark hover:bg-white/[0.06] transition-all select-none cursor-pointer"
                 >
