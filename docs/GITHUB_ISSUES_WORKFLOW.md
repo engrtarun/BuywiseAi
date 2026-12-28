@@ -53,6 +53,18 @@ BuyWise AI adopts this workflow from the [OpenMySet](https://github.com/engrtaru
 Draft PRs are skipped by the gate until marked ready for review; once ready,
 they must pass like any other PR.
 
+### Automated issues from pushes
+
+The repository push webhook (`POST /api/webhooks/github`) verifies GitHub's HMAC
+signature and auto-creates a Task issue for each `push` to a head branch with
+commits. Auto issues use milestone `2` "Repository updates" and labels
+`type/chore`, `area/ci`, `status/needs-triage`, `priority/low`. They are update
+notifications, not implementation approvals: triage, close, or link them from a
+PR (`Closes #N`) when actual work is needed. Tag pushes, branch deletes, and
+empty pushes are ignored. Webhook setup, secrets, and rotation live in
+[`docs/SETUP.md`](SETUP.md); never paste webhook secrets or tokens into an issue
+or PR.
+
 ## 2. Naming and storytelling
 
 Clear names and a why-focused narrative are part of the definition of done.

@@ -9,8 +9,14 @@ Workers through OpenNext, with Cloudflare D1 as its only database, custom Google
 OAuth (PKCE + D1 sessions), a self-hosted Qwen LLM endpoint, and Serper product
 search. The repository also ships issue-first governance: issue forms, PR
 template, label catalog, branch ruleset setup, and a PR gate that validates
-linked issues, milestones, and labels. Nothing in the governance tooling runs as
-a hosted service.
+linked issues, milestones, and labels. Governance scripts do not run as hosted
+services. The only hosted automation is `POST /api/webhooks/github`: it verifies
+GitHub's `X-Hub-Signature-256` HMAC using Worker secret `GITHUB_WEBHOOK_SECRET`
+(rejects missing/invalid signatures with 401, payloads over 2 MB with 413),
+ignores events other than signed `ping`/`push`, and uses Worker secret
+`GITHUB_AUTO_ISSUE_TOKEN` only to create a Task issue for pushes to head branches
+with commits. It never returns either secret or accepts arbitrary issue content
+from unauthenticated callers.
 
 ### Local and CI Scripts
 
@@ -28,6 +34,11 @@ a hosted service.
   `scripts/with-go-routes.mjs` stages/cleans the opt-in experimental Go example
   route for local `dev:go`/`build:go`/`start:go` runs. Neither handles
   credentials.
+- `GITHUB_WEBHOOK_SECRET` and `GITHUB_AUTO_ISSUE_TOKEN` are production Worker
+  secrets synced by `.github/workflows/deploy.yml` from repository secrets
+  `WEBHOOK_SECRET` and `AUTO_ISSUE_TOKEN`. Prefer a fine-grained PAT with
+  `issues: write` scoped to `engrtarun/BuywiseAi` only; rotate by updating both
+  the repo secret/webhook config and redeploying. Never commit either value.
 
 ### Out of Scope
 

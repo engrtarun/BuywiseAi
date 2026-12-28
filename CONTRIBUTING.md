@@ -2,7 +2,8 @@
 
 Thanks for helping improve BuyWise AI! Every contribution — code, docs, tests,
 workflow, or a one-line fix — follows the same issue-first workflow (adapted
-from the [OpenMySet](https://github.com/engrtarun/OpenMySet) kit).
+from the [OpenMySet](https://github.com/engrtarun/OpenMySet) kit) in
+[engrtarun/BuywiseAi](https://github.com/engrtarun/BuywiseAi).
 
 ## Quick start
 
