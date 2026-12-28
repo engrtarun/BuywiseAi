@@ -27,6 +27,7 @@ There is no Supabase dependency, no NextAuth, no Gemini, and no Groq runtime. Ol
 - A Google OAuth Web client
 - A Serper API key
 - A Qwen endpoint + API key
+- Go 1.24+ on `PATH` only if working with the experimental Go Route Handler (`dev:go`/`build:go`); Cloudflare production does not use it
 
 ## Local development
 
@@ -48,6 +49,9 @@ Other scripts:
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Standard Next.js production build |
+| `npm run dev:go` | Dev server with experimental Go Route Handlers enabled (`NEXT_ENABLE_GO_ROUTES=1`); needs Go 1.24+; self-host only |
+| `npm run build:go` | Build with experimental Go Route Handlers enabled; needs Go 1.24+; self-host only |
+| `npm run start:go` | Start a `build:go` build with Go Route Handlers enabled |
 | `npm run deploy` | `opennextjs-cloudflare build && opennextjs-cloudflare deploy -- --keep-vars` |
 | `npm run preview` | `opennextjs-cloudflare build && opennextjs-cloudflare preview` |
 | `npm run cf:migrate` | `wrangler d1 migrations apply buywiseai --remote` |
@@ -58,6 +62,30 @@ Other scripts:
 | `npm run check` | Syntax check for `scripts/check-readmes.mjs` |
 
 For local Cloudflare preview, put local secrets in `.dev.vars` (never commit it). Do not use `.env.local` for Worker preview secrets.
+
+## Experimental Go Route Handlers (Next.js 16.5)
+
+Next.js 16.5 added experimental native Go support: `route.go` API endpoints and `proxy.go` request interception under `experimental.goRoutes` (Turbopack only). This repo includes one opt-in demo endpoint:
+
+- `src/app/api/go/health/route.go` -> `GET /api/go/health` returns `{"status":"ok","runtime":"go","timestamp":"..."}`.
+- `next.config.ts` enables `experimental.goRoutes` only when `NEXT_ENABLE_GO_ROUTES=1`.
+- `scripts/with-go-routes.mjs` sets that variable cross-platform for `npm run dev:go`, `npm run build:go`, and `npm run start:go`.
+
+Try it locally with Go 1.24+ installed:
+
+```bash
+npm run dev:go
+# open http://localhost:3000/api/go/health
+```
+
+```bash
+npm run build:go
+npm run start:go
+```
+
+Requirements and limits: Go 1.24+ is needed for dev/build (`next start` runs the compiled executable without Go); Webpack is unsupported; Go handlers are always dynamic (no ISR, `generateStaticParams`, or `output: 'export'`); `route.go` uses `package route` and top-level `GET`/`POST`/... functions taking `(http.ResponseWriter, *http.Request)`. `proxy.go` requires a Go module and cannot coexist with `proxy.ts`; this repo does not use it.
+
+**Cloudflare limitation:** `@opennextjs/cloudflare` does not support Go route handlers (opennextjs-cloudflare#1564, no support planned) because Cloudflare Workers cannot spawn native Go executables. The production Worker build must leave `NEXT_ENABLE_GO_ROUTES` unset, so `/api/go/health` returns 404 on Cloudflare and the Go file is inert there. Never enable the flag in `.github/workflows/deploy.yml`; use this feature only for self-hosted `next start`/standalone Node+Go deployments.
 
 ## Environment variables
 
@@ -136,7 +164,7 @@ Next.js 16 conventions in use:
 
 - Pages are Server Components by default; interactive files opt in with `"use client"`.
 - Dynamic request APIs are async (`await cookies()`); if adding pages with `params` or `searchParams`, treat them as Promises and unwrap with `await` or React `use()`.
-- Route handlers live at `src/app/api/**/route.ts` and use `NextRequest` / `NextResponse`.
+- Route handlers live at `src/app/api/**/route.ts` and use `NextRequest` / `NextResponse`. The only `route.go` is opt-in (`NEXT_ENABLE_GO_ROUTES=1`, self-host only) and must stay off in Cloudflare builds.
 - Special files: `src/app/layout.tsx`, `loading.tsx`, `error.tsx`, `global-error.tsx`, `not-found.tsx`.
 - Metadata routes: `src/app/robots.ts`, `sitemap.ts`, `manifest.ts`.
 - No middleware exists. In Next.js 16, `middleware.ts` is replaced by `src/proxy.ts`; use that only if request interception is actually needed.
@@ -169,6 +197,7 @@ API route handlers:
 | `/api/quick-buy/actions` | POST | Auth required. `action_type=buy` inserts a mock completed order; otherwise upserts saved/cart product. |
 | `/api/suggested-prompts` | POST | Returns default prompts. |
 | `/api/suggestions` | GET | Returns default suggestions; force-dynamic. |
+| `/api/go/health` | GET | Experimental Go Route Handler; registered only when `NEXT_ENABLE_GO_ROUTES=1` (self-host only, not Cloudflare). |
 
 Server actions live in `src/app/actions/chat.ts` (`"use server"`): session creation, message persistence, listing, pin/rename/delete, requirements update, title generation, and token-limit helpers.
 
@@ -188,7 +217,8 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 
 ## Checks and CI
 
-- `.github/workflows/ci.yml` runs `npm install`, `npx tsc --noEmit`, and `npm run build` with `NEXT_PUBLIC_SITE_URL=https://buywiseai.pages.dev` and `QWEN_API_KEY=build-placeholder`.
+- `.github/workflows/ci.yml` runs `npm install`, `npx tsc --noEmit`, `npm run build`, `npx opennextjs-cloudflare build`, and `npm run build:go` (Go installed via `actions/setup-go`, version `stable`) with `NEXT_PUBLIC_SITE_URL=https://buywiseai.pages.dev` and `QWEN_API_KEY=build-placeholder`.
+- `npm run build:go` compiles the opt-in Go route; the Cloudflare adapter build step runs with the flag unset to ensure production still builds without Go routes.
 - `.github/workflows/readme-lint.yml` runs `npm run check`, `npm test`, and `node scripts/check-readmes.mjs`.
 - `scripts/check-readmes.mjs` validates every README listed in `config/languages.json` (English, Hindi, plus 21 translations = 23 READMEs): shared language bar, identical `###` heading counts, identical code fence counts, identical relative link sets, existing relative links, the five social icons in order, README-lint badge presence, and no untranslated footer in `README.hi.md`.
 - If you edit any README, keep every translation aligned and run `npm test && node scripts/check-readmes.mjs`.
@@ -203,6 +233,7 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 - Legacy packages remain in `package.json` (for example `@google/generative-ai`, `@upstash/vector`, `@floating-ui/*`, `shadcn`, `ts-node`, Jest/testing-library dev dependencies). They have no runtime imports in `src/`, but removing them requires regenerating `package-lock.json`.
 - Hardcoded Serper fallback keys were removed from `src/lib/agents/keyManager.ts`. Any key ever committed must be rotated in Serper.
 - `/welcome` and the duplicate `/chat` page were removed; `/chat` still 308-redirects to `/` for old links.
+- Experimental Go Route Handlers (`route.go`) cannot run on Cloudflare Workers; `NEXT_ENABLE_GO_ROUTES` stays unset in production and the Go endpoint is self-host-only.
 
 ## Troubleshooting
 

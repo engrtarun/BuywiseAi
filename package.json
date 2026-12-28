@@ -4,8 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:go": "node scripts/with-go-routes.mjs npx next dev",
     "build": "next build",
+    "build:go": "node scripts/with-go-routes.mjs npx next build",
     "start": "next start",
+    "start:go": "node scripts/with-go-routes.mjs npx next start",
     "lint": "eslint",
     "test": "node --test \"tests/**/*.test.mjs\"",
     "check": "node --check scripts/check-readmes.mjs",

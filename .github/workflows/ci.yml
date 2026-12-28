@@ -15,9 +15,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+          cache: false
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Typecheck
         run: npx tsc --noEmit
       - name: Build
         run: npm run build
+      - name: Verify Cloudflare adapter build
+        run: npx opennextjs-cloudflare build
+      - name: Build with experimental Go routes
+        run: npm run build:go
