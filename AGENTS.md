@@ -89,7 +89,7 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, and `npm
 
 - Keep UI copy in both `src/i18n/en.ts` and `src/i18n/hi.ts`; `useI18n().t()` requires keys present in English translations.
 - Theme tokens use Tailwind classes like `bg-ink-deeper`, `text-text-ondark`, `bg-marigold`, `text-chili`.
-- README changes: `config/languages.json` is the source of truth for all README languages (English, Hindi, plus 21 translations = 23 READMEs). `scripts/check-readmes.mjs` requires every listed README to share the exact language bar, equal `###` heading counts, equal code-fence counts, identical relative link sets with all links existing, the five social icons in order (instagram, x, linkedin, youtube, whatsapp), the README-lint badge, and no untranslated English footer markers. Keep the existing language-bar style; do not re-add the README logo header or delete translations.
+- README changes: `config/languages.json` is the source of truth for all README languages (English, Hindi, plus 21 translations = 23 READMEs). `scripts/check-readmes.mjs` requires every listed README to share the exact language bar, equal `###` heading counts, equal code-fence counts, identical relative link sets with all links existing, the five social icons in order (instagram, x, linkedin, youtube, whatsapp), the README-lint badge, and no untranslated English footer markers. Keep the centered `BuyWise AI` text header and language-bar style; do not re-add an image logo or delete translations.
 - Keep docs accurate to code: update `docs/SETUP.md` and this file if routes, env vars, schema, deployment, or Next.js conventions change.
 - Never commit `.dev.vars`, `.env*`, real API keys, or tokens. If a secret is ever exposed in git history, rotate it at the provider.
 

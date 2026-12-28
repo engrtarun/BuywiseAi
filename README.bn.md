@@ -1,3 +1,7 @@
+<p align="center">
+  <a href="https://github.com/engrtarun/BuywiseAi"><strong>BuyWise AI</strong></a>
+</p>
+
 <p align="center">খোঁজা বন্ধ করুন। সিদ্ধান্ত নিন।</p>
 
 <p align="center">

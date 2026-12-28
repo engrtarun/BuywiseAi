@@ -1,3 +1,7 @@
+<p align="center">
+  <a href="https://github.com/engrtarun/BuywiseAi"><strong>BuyWise AI</strong></a>
+</p>
+
 <p align="center">Pare de pesquisar. Comece a decidir.</p>
 
 <p align="center">
