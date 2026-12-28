@@ -1,6 +1,6 @@
 # BuyWise AI Setup Guide
 
-Last verified: 2026-12-28 against `main` (`a9899b01c69fd129163126fd795edee95011e5e5`).
+Last verified: 2026-12-28 against `main` (`6f8b2aec7ba9adc6cfe18e425337f159aff54dbd`).
 
 BuyWise AI is a Next.js 16.5.3 App Router application deployed to Cloudflare Workers through OpenNext, with Cloudflare D1 as its only database. Google OAuth is custom (PKCE + server-side sessions in D1). The LLM runtime is a self-hosted Qwen 2.5 Coder endpoint; product search uses Serper.
 
@@ -59,9 +59,30 @@ Other scripts:
 | `npm run lint` | ESLint 9 flat config (`eslint`). Next 16 removed `next lint`. |
 | `npm test` | Node test runner for `tests/**/*.test.mjs` |
 | `npx tsc --noEmit` | TypeScript check |
-| `npm run check` | Syntax check for `scripts/check-readmes.mjs` |
+| `npm run check` | Syntax check for repository scripts (`check-readmes`, `with-go-routes`, PR validator, label and ruleset helpers) |
 
 For local Cloudflare preview, put local secrets in `.dev.vars` (never commit it). Do not use `.env.local` for Worker preview secrets.
+
+## Issue-first workflow and contributor docs
+
+BuyWise AI follows the issue-first workflow adapted from OpenMySet: every change
+needs an open issue (issue type, milestone, and facet labels) before branching,
+a Conventional Branch name, a PR referencing `Closes #N`, and a passing
+**Issue & label gate** check. Contracts and guides:
+
+- [GITHUB_ISSUES_WORKFLOW.md](GITHUB_ISSUES_WORKFLOW.md) — full workflow, label policy, milestones, CLI examples, and ruleset.
+- [CONTRIBUTING.md](../CONTRIBUTING.md), [SECURITY.md](../SECURITY.md), [TRANSLATIONS.md](TRANSLATIONS.md), [AI_USAGE_OPTIMIZATION.md](AI_USAGE_OPTIMIZATION.md).
+- [AGENTS.md](../AGENTS.md) and repo-local skills in [.opencode/skill/README.md](../.opencode/skill/README.md).
+
+Maintainer commands (require `gh` authentication; the scripts do not store secrets):
+
+| Command | What it does |
+| --- | --- |
+| `node scripts/sync-labels.mjs --repo engrtarun/BuywiseAi` | Upsert the 56 labels from `config/labels.json`; never deletes existing labels. |
+| `node scripts/setup-ruleset.mjs --repo engrtarun/BuywiseAi` | Create/update the active `main` ruleset requiring `Issue & label gate` plus non-fast-forward and deletion protection. Run after the rollout PR merges; add `--admin-bypass` only if intended. |
+| `node scripts/check-readmes.mjs` | Validate all README translations against `config/languages.json`. |
+| `npm test` | Run README language lint tests and issue-workflow governance tests. |
+| `npm run check` | Syntax-check repository scripts. |
 
 ## Experimental Go Route Handlers (Next.js 16.5)
 
@@ -221,6 +242,9 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 - `.github/workflows/ci.yml` runs `npm install`, `npx tsc --noEmit`, `npm run build`, `npx opennextjs-cloudflare build`, and `npm run build:go` (Go installed via `actions/setup-go`, version `stable`) with `NEXT_PUBLIC_SITE_URL=https://buywiseai.pages.dev` and `QWEN_API_KEY=build-placeholder`.
 - `npm run build:go` compiles the opt-in Go route; the Cloudflare adapter build step runs with the flag unset to ensure production still builds without Go routes.
 - `.github/workflows/readme-lint.yml` runs `npm run check`, `npm test`, and `node scripts/check-readmes.mjs`.
+- `.github/workflows/issue-label-gate.yml` runs on PRs (and manual dispatch) with read-only `contents`, `issues`, and `pull-requests` permissions. It validates the linked open issue, issue type, milestone, and label facets. On the first rollout PR it bootstraps the validator from the PR head because `main` does not have it yet; later PRs use the trusted base-branch copy.
+- `npm run check` syntax-checks `scripts/check-readmes.mjs`, `scripts/with-go-routes.mjs`, `.github/scripts/validate-pr-governance.mjs`, `scripts/sync-labels.mjs`, and `scripts/setup-ruleset.mjs`.
+- `npm test` runs `tests/readme-languages/*` and `tests/issue-workflow/*`.
 - `scripts/check-readmes.mjs` validates every README listed in `config/languages.json` (English, Hindi, plus 21 translations = 23 READMEs): shared language bar, identical `###` heading counts, identical code fence counts, identical relative link sets, existing relative links, the five social icons in order, README-lint badge presence, and no untranslated footer in `README.hi.md`.
 - If you edit any README, keep every translation aligned and run `npm test && node scripts/check-readmes.mjs`.
 
@@ -247,3 +271,5 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 | Product search returns nothing | Missing/invalid `SERPER_API_KEY` or all keys exhausted; set Worker secret or use `SERPER_API_KEY_1..20`. |
 | README lint fails | Sync all READMEs listed in `config/languages.json`: same `###` count, same code fences, same relative links, five icons in order, language bar exact. |
 | Build passes but login fails on deployment | Worker secrets not set (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`) or D1 migrations not applied. |
+| `Issue & label gate` fails | Link an open same-repo issue with `Closes #N`/`Refs #N`; set issue type and milestone; apply one `type/*`, 1–2 `area/*`, at most one `status/*`, at most one `priority/*`/`severity:*`, max 8 labels. |
+| Workflow script cannot resolve repo or `gh` auth | Run `gh auth login` or pass `--repo engrtarun/BuywiseAi`; settings scripts only change GitHub when run by a maintainer. |

@@ -25,6 +25,9 @@
 # testing
 /coverage
 
+# local code graph indexes
+.codegraph/
+
 # next.js
 /.next/
 /out/
