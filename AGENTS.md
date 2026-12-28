@@ -193,14 +193,14 @@ governance: `AGENTS.md`, issue/PR workflow, skills, and contributor templates.
 | Experimental Go build/start (self-host only) | `npm run build:go`, then `npm run start:go` |
 | Typecheck | `npx tsc --noEmit` |
 | Lint | `npm run lint` (ESLint 9; `next lint` was removed in Next 16) |
-| Tests | `npm test` (Node test runner; README language lint + issue-workflow governance tests) |
+| Tests | `npm test` (Node test runner; README language lint, issue-workflow governance/watcher, and webhook tests) |
 | README lint | `npm test && node scripts/check-readmes.mjs` |
 | Script syntax checks | `npm run check` |
 | Generate Drizzle migration | `npm run db:generate` |
 | Apply remote D1 migrations | `npm run cf:migrate` |
 | Deploy Worker | `npm run deploy` (`--keep-vars`) |
 
-CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run build`, `npx opennextjs-cloudflare build`, and `npm run build:go` (Go 1.24+ via `actions/setup-go`) plus checks the staged `route.go` was cleaned up. `.github/workflows/readme-lint.yml` runs `npm run check`, `npm test`, and `node scripts/check-readmes.mjs`. `.github/workflows/issue-label-gate.yml` runs the required **Issue & label gate** check on PRs. Do not assume `npm run lint` is clean unless you actually run it; it is not part of default CI.
+CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run build`, `npx opennextjs-cloudflare build`, and `npm run build:go` (Go 1.24+ via `actions/setup-go`) plus checks the staged `route.go` was cleaned up. `.github/workflows/readme-lint.yml` runs `npm run check`, `npm test`, and `node scripts/check-readmes.mjs`. `.github/workflows/issue-label-gate.yml` runs the required **Issue & label gate** check on PRs. `.github/workflows/codeql.yml` runs CodeQL (`javascript-typescript`, `build-mode: none`) on PRs, pushes to `main`, and weekly. `.github/workflows/openset-upstream-watch.yml` runs daily and on manual dispatch (`dry_run` input): it compares `.github/openset-sync.json` with `engrtarun/OpenMySet@main` and creates or updates one rolling Task issue; it never pushes code or edits the baseline. Do not assume `npm run lint` is clean unless you actually run it; it is not part of default CI.
 
 ## Next.js 16 conventions
 
@@ -241,6 +241,8 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run
 - `examples/go-routes/api/go/health/route.go` — opt-in experimental Go Route Handler source, staged to `src/app/api/go/health/route.go` only by Go scripts.
 - `scripts/with-go-routes.mjs` — cross-platform wrapper staging `examples/go-routes/api/**` into `src/app/api/**`, setting `NEXT_ENABLE_GO_ROUTES=1`, and cleaning up on exit (`--clean` for `predev`/`prebuild`).
 - `src/app/api/webhooks/github/route.ts`, `src/lib/github-webhook.ts`, `tests/github-webhook.test.mjs` — GitHub push webhook receiver, HMAC verification/issue formatting helpers, and tests. Receives GitHub `push` events, verifies `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET`, and creates a Task issue via the GitHub REST API with `GITHUB_AUTO_ISSUE_TOKEN` (milestone `2` "Repository updates"; labels `type/chore`, `area/ci`, `status/needs-triage`, `priority/low`). Skips deleted branches, tags, and empty pushes. Setup and rotation live in `docs/SETUP.md`.
+- `.github/openset-sync.json`, `.github/workflows/openset-upstream-watch.yml`, `scripts/check-openset-upstream.mjs`, `tests/issue-workflow/openset-upstream-watch.test.mjs` — pinned OpenMySet upstream baseline, scheduled watcher, rolling upstream-update Task issue (labels `type/chore`, `area/workflow`, `area/ci`, `status/needs-triage`, `priority/medium`; milestone `Repository updates`; type `Task`; marker `<!-- openset-upstream-watch -->`), and tests. The watcher only opens/updates one issue; adopt via an issue-first PR that updates the baseline SHA.
+- `.github/workflows/codeql.yml` — CodeQL JavaScript/TypeScript analysis (`build-mode: none`) on PRs, pushes to `main`, weekly schedule, and manual dispatch.
 - `scripts/check-readmes.mjs`, `tests/readme-languages/*`, `config/languages.json` — README localization lint.
 - `.github/workflows/issue-label-gate.yml`, `.github/scripts/validate-pr-governance.mjs`, `.github/ISSUE_TEMPLATE/*`, `.github/pull_request_template.md` — issue-first PR gate, issue forms, and PR template.
 - `.github/copilot-instructions.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/GITHUB_ISSUES_WORKFLOW.md`, `docs/TRANSLATIONS.md`, `docs/AI_USAGE_OPTIMIZATION.md` — contributor workflow, translation, security, and AI-stack docs.
@@ -282,6 +284,7 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run
 - Legacy packages still in `package.json` (`@google/generative-ai`, `@upstash/vector`, `@floating-ui/*`, `shadcn`, `ts-node`, testing-library/Jest dev deps) have no runtime imports in `src/`. Removing them needs a lockfile regeneration in a remote environment.
 - Hardcoded Serper fallback keys were removed from `src/lib/agents/keyManager.ts`; only env-provided keys are used now. Rotate any previously committed keys.
 - GitHub push webhook only reacts to `push` to head branches with commits; tag pushes, branch deletes, and empty pushes are ignored. It hardcodes repo `engrtarun/BuywiseAi` and milestone number `2`; update the route if the repo or milestone numbering changes. No retry deduplication beyond the delivery id in the issue footer.
+- Do not auto-apply upstream OpenMySet changes or push directly to `main`. The watcher only files/updates one rolling issue; adoption goes through an issue-first PR that updates `.github/openset-sync.json` (`sha` and `syncedAt`) and preserves BuyWise-specific docs and edits.
 
 <!-- BEGIN:ai-usage-stack -->
 ## AI usage optimization stack

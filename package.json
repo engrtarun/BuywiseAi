@@ -23,7 +23,7 @@
     "start:go": "node scripts/with-go-routes.mjs npx next start",
     "lint": "eslint",
     "test": "node --test \"tests/**/*.test.mjs\"",
-    "check": "node --check scripts/check-readmes.mjs && node --check scripts/with-go-routes.mjs && node --check .github/scripts/validate-pr-governance.mjs && node --check scripts/sync-labels.mjs && node --check scripts/setup-ruleset.mjs",
+    "check": "node --check scripts/check-readmes.mjs && node --check scripts/with-go-routes.mjs && node --check scripts/check-openset-upstream.mjs && node --check .github/scripts/validate-pr-governance.mjs && node --check scripts/sync-labels.mjs && node --check scripts/setup-ruleset.mjs",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy -- --keep-vars",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "cf:migrate": "wrangler d1 migrations apply buywiseai --remote",
