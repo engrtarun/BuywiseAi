@@ -3,8 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/with-go-routes.mjs --clean",
     "dev": "next dev",
     "dev:go": "node scripts/with-go-routes.mjs npx next dev",
+    "prebuild": "node scripts/with-go-routes.mjs --clean",
     "build": "next build",
     "build:go": "node scripts/with-go-routes.mjs npx next build",
     "start": "next start",

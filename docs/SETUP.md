@@ -67,9 +67,10 @@ For local Cloudflare preview, put local secrets in `.dev.vars` (never commit it)
 
 Next.js 16.5 added experimental native Go support: `route.go` API endpoints and `proxy.go` request interception under `experimental.goRoutes` (Turbopack only). This repo includes one opt-in demo endpoint:
 
-- `src/app/api/go/health/route.go` -> `GET /api/go/health` returns `{"status":"ok","runtime":"go","timestamp":"..."}`.
+- `examples/go-routes/api/go/health/route.go` is the source; Go scripts stage it to `src/app/api/go/health/route.go`, where `GET /api/go/health` returns `{"status":"ok","runtime":"go","timestamp":"..."}`.
 - `next.config.ts` enables `experimental.goRoutes` only when `NEXT_ENABLE_GO_ROUTES=1`.
-- `scripts/with-go-routes.mjs` sets that variable cross-platform for `npm run dev:go`, `npm run build:go`, and `npm run start:go`.
+- `scripts/with-go-routes.mjs` stages example Go routes into `src/app/api/**`, sets that variable cross-platform for `npm run dev:go`, `npm run build:go`, and `npm run start:go`, and removes staged files on exit/signals. `predev`/`prebuild` also clean stale staged routes.
+- The route file cannot live permanently under `src/app`: Turbopack fails any build that sees a `route.go` while `experimental.goRoutes` is off (`Error: Unable to compile route.go` / `route.go requires experimental.goRoutes: true`). `src/app/api/go` is reserved for staged Go routes.
 
 Try it locally with Go 1.24+ installed:
 

@@ -35,7 +35,7 @@ Read this file before changing code. For setup, env vars, deployment, and route 
 | Apply remote D1 migrations | `npm run cf:migrate` |
 | Deploy Worker | `npm run deploy` (`--keep-vars`) |
 
-CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run build`, `npx opennextjs-cloudflare build`, and `npm run build:go` (Go 1.24+ via `actions/setup-go`). Another workflow runs the README lint tests. Do not assume `npm run lint` is clean unless you actually run it; it is not part of default CI.
+CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run build`, `npx opennextjs-cloudflare build`, and `npm run build:go` (Go 1.24+ via `actions/setup-go`) plus checks the staged `route.go` was cleaned up. Another workflow runs the README lint tests. Do not assume `npm run lint` is clean unless you actually run it; it is not part of default CI.
 
 ## Next.js 16 conventions
 
@@ -52,7 +52,8 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run
 
 - Next.js 16.5 supports experimental Go Route Handlers (`route.go`) and `proxy.go` via `experimental.goRoutes` + Turbopack. This repo keeps them **off by default**: production is Cloudflare Workers, and `@opennextjs/cloudflare` does not support Go route handlers (`opennextjs-cloudflare#1564`, no support planned).
 - Opt in only for local/self-hosted Node+Go runs with `NEXT_ENABLE_GO_ROUTES=1` (wrapped by `npm run dev:go`, `npm run build:go`, `npm run start:go`). Requires Go 1.24+ on `PATH` for dev/build; compiled `next start` needs no Go toolchain.
-- Demo: `src/app/api/go/health/route.go` -> `GET /api/go/health` returns `{status,runtime,timestamp}` only when the flag is on. Never set `NEXT_ENABLE_GO_ROUTES` in Cloudflare deploy/CI build steps; it would break the Worker adapter path.
+- Demo source lives outside the app tree at `examples/go-routes/api/go/health/route.go` -> staged to `src/app/api/go/health/route.go`, serving `GET /api/go/health` with `{status,runtime,timestamp}` only when the flag is on. Staging is required because Next/Turbopack fails any build that sees a `route.go` in the app tree while `experimental.goRoutes` is off (`Error: Unable to compile route.go` / `route.go requires experimental.goRoutes: true`). The wrapper stages before spawning, cleans on exit/signals, and `predev`/`prebuild` clean stale staged files. `src/app/api/go` is reserved for staged Go routes.
+- Never set `NEXT_ENABLE_GO_ROUTES` in Cloudflare deploy/CI build steps; it would break the Worker adapter path. Build steps must not contain a `route.go` file in the app tree unless using a `*:go` script.
 - Go handlers use `package route` with top-level `GET`/`POST`/etc. functions taking `(http.ResponseWriter, *http.Request)`. They are always dynamic (no ISR/`generateStaticParams`/`output: 'export'`). `proxy.go` would require a Go module and cannot coexist with `proxy.ts`; not used here.
 
 ## Repository map
@@ -72,8 +73,8 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run
 - `src/contexts/OnboardingContext.tsx` — tour state; auto-starts only on `/` with localStorage key `buywise_v3_tour_done`.
 - `src/hooks/useQuickBuy.ts`, `src/components/quick-buy/*`, `src/app/api/quick-buy/*` — quick-buy flow (mock orders/saved items).
 - `cloudflare/pages-proxy/_worker.js` — Pages proxy to `buywiseai.engrtarun.workers.dev`; rewrites `Origin` for Server Actions.
-- `src/app/api/go/health/route.go` — opt-in experimental Go Route Handler (only active with `NEXT_ENABLE_GO_ROUTES=1`).
-- `scripts/with-go-routes.mjs` — cross-platform wrapper setting `NEXT_ENABLE_GO_ROUTES=1` for `dev:go`/`build:go`/`start:go`.
+- `examples/go-routes/api/go/health/route.go` — opt-in experimental Go Route Handler source, staged to `src/app/api/go/health/route.go` only by Go scripts.
+- `scripts/with-go-routes.mjs` — cross-platform wrapper staging `examples/go-routes/api/**` into `src/app/api/**`, setting `NEXT_ENABLE_GO_ROUTES=1`, and cleaning up on exit (`--clean` for `predev`/`prebuild`).
 - `scripts/check-readmes.mjs`, `tests/readme-languages/*`, `config/languages.json` — README localization lint.
 
 ## Data and auth rules
