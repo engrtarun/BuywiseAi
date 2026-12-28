@@ -12,6 +12,7 @@
 // ============================================================================
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from "react";
+import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useOnboarding } from "@/contexts/OnboardingContext";
@@ -25,6 +26,8 @@ const DOM_POLL_INTERVAL = 200; // ms between polls
 const DOM_POLL_TIMEOUT = 2000; // ms before giving up and skipping
 
 export function CanvasOnboardingTour() {
+  const pathname = usePathname();
+  const isDocsRoute = pathname?.startsWith("/docs") ?? false;
   const { isActive, currentStep, totalSteps, nextStep, prevStep, skipTour, isMounted } =
     useOnboarding();
 
@@ -209,7 +212,7 @@ export function CanvasOnboardingTour() {
   }, [isActive, activeStep, updateFromElement]);
 
   // ─── Don't render on server or before mount ──────────────────────────
-  if (!isMounted || !isActive || !domReady) return null;
+  if (!isMounted || isDocsRoute || !isActive || !domReady) return null;
 
   const isCentered = activeStep?.targetId === null;
 
