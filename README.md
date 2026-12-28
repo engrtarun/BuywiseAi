@@ -1,82 +1,89 @@
 <p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.hi.md">हिन्दी</a>
+  <a href="https://github.com/engrtarun/BuywiseAi">
+    <picture>
+      <source srcset=".github/assets/logo-dark.svg" media="(prefers-color-scheme: dark)">
+      <img src=".github/assets/logo-light.svg" alt="BuyWise AI logo" width="420">
+    </picture>
+  </a>
 </p>
 
-<h1 align="center">BuyWise AI</h1>
-
-<p align="center"><strong>Stop searching. Start deciding.</strong></p>
+<p align="center">Stop searching. Start deciding.</p>
 
 <p align="center">
-  <a href=".github/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/engrtarun/BuywiseAi/ci.yml?branch=main&style=flat-square" alt="CI" /></a>
-  <a href=".github/workflows/readme-lint.yml"><img src="https://img.shields.io/github/actions/workflow/status/engrtarun/BuywiseAi/readme-lint.yml?branch=main&style=flat-square" alt="README lint" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-marigold?style=flat-square" alt="MIT License" /></a>
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/engrtarun/BuywiseAi?style=flat-square&label=license" /></a>
+  <a href=".github/workflows/ci.yml"><img alt="build" src="https://img.shields.io/github/actions/workflow/status/engrtarun/BuywiseAi/ci.yml?style=flat-square&label=build" /></a>
+  <a href=".github/workflows/readme-lint.yml"><img alt="docs" src="https://img.shields.io/github/actions/workflow/status/engrtarun/BuywiseAi/readme-lint.yml?style=flat-square&label=docs" /></a>
+  <a href="package.json"><img alt="node" src="https://img.shields.io/badge/node-22%2B-3C873A?style=flat-square&logo=nodedotjs&logoColor=white" /></a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> |
+  <a href="README.hi.md">हिन्दी</a> |
+  <a href="README.zh.md">简体中文</a> |
+  <a href="README.zht.md">繁體中文</a> |
+  <a href="README.ko.md">한국어</a> |
+  <a href="README.de.md">Deutsch</a> |
+  <a href="README.es.md">Español</a> |
+  <a href="README.fr.md">Français</a> |
+  <a href="README.it.md">Italiano</a> |
+  <a href="README.da.md">Dansk</a> |
+  <a href="README.ja.md">日本語</a> |
+  <a href="README.pl.md">Polski</a> |
+  <a href="README.ru.md">Русский</a> |
+  <a href="README.bs.md">Bosanski</a> |
+  <a href="README.ar.md">العربية</a> |
+  <a href="README.no.md">Norsk</a> |
+  <a href="README.br.md">Português (Brasil)</a> |
+  <a href="README.th.md">ไทย</a> |
+  <a href="README.tr.md">Türkçe</a> |
+  <a href="README.uk.md">Українська</a> |
+  <a href="README.bn.md">বাংলা</a> |
+  <a href="README.gr.md">Ελληνικά</a> |
+  <a href="README.vi.md">Tiếng Việt</a>
 </p>
 
 ---
 
-BuyWise AI is a Next.js 16 shopping assistant. It searches live products, explains trade-offs, and runs deeper research when you need a considered answer.
+BuyWise AI is a shopping assistant you talk to instead of a search bar. Say what you need, it asks one or two questions, pulls live product data and comes back with a short list and the reasons behind it.
 
-### Features
+One chat instead of ten comparison tabs.
 
-- **Explore mode** for quick product discovery, with guest access.
-- **Deep Research mode** for requirement gathering and ranked recommendations, available after Google sign-in.
-- **One Qwen engine** through an OpenAI-compatible endpoint (`qwen2.5-coder:7b` by default), with busy retries, a hard timeout, and Zod-validated JSON responses.
-- **Live Serper product search** for India, with optional API-key rotation and failover.
-- **Cloudflare-first backend** using Workers, D1, and Drizzle ORM.
-- **Google OAuth** with PKCE and server-side D1 sessions.
-- **Saved profiles, chats, quick-buy cart items, and mock orders** in D1.
-- **English and Hindi UI**, light/dark themes, and standard Next.js metadata routes.
+### Installation
+
+```bash
+git clone https://github.com/engrtarun/BuywiseAi.git
+cd BuywiseAi
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Keys, commands and folder layout live in [docs/SETUP.md](docs/SETUP.md).
+
+### What's included
+
+- **Explore and Deep Research** — quick browsing on one side, a guided multi-turn flow for the buys that matter.
+- **Live product search** — real prices, ratings and links, reranked by the reasoning pass instead of sorted by number.
+- **Two engines** — Gemini reasons, Groq takes over when Gemini hits a rate limit.
+- **Key rotation** — several keys per engine, cycled so one limit does not stop the chat.
+- **Structured output** — answers come back as fixed JSON, so the UI always knows what to render.
+- **Login and history** — Google sign-in, profiles, past chats and orders.
 
 ### How it works
 
 ```
-browser -> Next.js 16 App Router (pages, route handlers, server actions)
-        -> Qwen (OpenAI-compatible chat completions) + Serper (shopping/organic search)
-        -> optional reranker (Hugging Face cross-encoder, lexical fallback)
-        -> Cloudflare D1 via Drizzle ORM
-OpenNext Worker -> Cloudflare Pages proxy (https://buywiseai.pages.dev)
+user query → router → explore | deep research
+    → live product search → reasoning pass → JSON → UI
 ```
 
-Checkout, order payment, and virtual wardrobe data are still mocked. The semantic cache and daily token limit code paths exist but are currently disabled.
+### Roadmap
 
-### Quick start
+- [ ] real checkout in place of the mocked flow
+- [ ] purchase history and profile sync
+- [ ] more retailers and direct APIs
 
-```bash
-npm install
-npm run dev        # Next.js dev server; guest Explore works, D1-backed flows need Worker runtime
-npm run preview    # OpenNext build + local Cloudflare preview with D1 bindings
-npm run build
-npx tsc --noEmit
-npm test
-```
+### Contributing
 
-Full setup, environment variables, D1 migrations, and deployment steps are in [docs/SETUP.md](docs/SETUP.md).
-
-### Configuration
-
-```bash
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-QWEN_API_KEY=
-SERPER_API_KEY=
-# Optional overrides
-QWEN_BASE_URL=
-QWEN_MODEL=qwen2.5-coder:7b
-QWEN_ENDPOINT_URL=
-NEXT_PUBLIC_SITE_URL=https://buywiseai.pages.dev
-HUGGINGFACE_API_KEY=
-```
-
-Never commit real keys. For local Cloudflare preview use `.dev.vars`; for production set Worker secrets. `SERPER_API_KEY_1..20` can be used for key rotation. The Google OAuth redirect URI must be `${NEXT_PUBLIC_SITE_URL}/api/auth/google/callback`.
-
-### Documentation
-
-- Setup and deployment: [docs/SETUP.md](docs/SETUP.md)
-- Agent and contributor guide: [AGENTS.md](AGENTS.md)
-- CI workflow: [.github/workflows/ci.yml](.github/workflows/ci.yml)
-- README lint workflow: [.github/workflows/readme-lint.yml](.github/workflows/readme-lint.yml)
-- Scripts and dependencies: [package.json](package.json)
+Open an issue first, then branch off `main`. Run `npm run lint` and `npm run build` before the PR.
 
 ### License
 

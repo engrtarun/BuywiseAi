@@ -190,8 +190,8 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 
 - `.github/workflows/ci.yml` runs `npm install`, `npx tsc --noEmit`, and `npm run build` with `NEXT_PUBLIC_SITE_URL=https://buywiseai.pages.dev` and `QWEN_API_KEY=build-placeholder`.
 - `.github/workflows/readme-lint.yml` runs `npm run check`, `npm test`, and `node scripts/check-readmes.mjs`.
-- `scripts/check-readmes.mjs` validates `config/languages.json` (English + Hindi), the shared language bar, identical `###` heading counts, identical code fence counts, identical relative link sets, existing relative links, the five social icons in order, README-lint badge presence, and no untranslated footer in `README.hi.md`.
-- If you edit `README.md` or `README.hi.md`, keep both files aligned and run `npm test && node scripts/check-readmes.mjs`.
+- `scripts/check-readmes.mjs` validates every README listed in `config/languages.json` (English, Hindi, plus 21 translations = 23 READMEs): shared language bar, identical `###` heading counts, identical code fence counts, identical relative link sets, existing relative links, the five social icons in order, README-lint badge presence, and no untranslated footer in `README.hi.md`.
+- If you edit any README, keep every translation aligned and run `npm test && node scripts/check-readmes.mjs`.
 
 ## Known gaps and things not to document as working
 
@@ -213,5 +213,5 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 | `Qwen returned an empty response` / `Qwen HTTP 503` | Endpoint busy or misconfigured. Client retries 429/502/503 with backoff; check endpoint JSON / `QWEN_BASE_URL`. |
 | OAuth `redirect_uri_mismatch` | Register `${NEXT_PUBLIC_SITE_URL}/api/auth/google/callback` exactly in Google Cloud Console. |
 | Product search returns nothing | Missing/invalid `SERPER_API_KEY` or all keys exhausted; set Worker secret or use `SERPER_API_KEY_1..20`. |
-| README lint fails | Sync both READMEs: same `###` count, same code fences, same relative links, five icons in order, language bar exact. |
+| README lint fails | Sync all READMEs listed in `config/languages.json`: same `###` count, same code fences, same relative links, five icons in order, language bar exact. |
 | Build passes but login fails on deployment | Worker secrets not set (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`) or D1 migrations not applied. |
