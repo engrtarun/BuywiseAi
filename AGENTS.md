@@ -23,8 +23,10 @@ Read this file before changing code. For setup, env vars, deployment, and route 
 | Task | Command |
 | --- | --- |
 | Dev server | `npm run dev` (guest Explore works; D1-backed flows need Worker runtime) |
+| Experimental Go dev (self-host only) | `npm run dev:go` (sets `NEXT_ENABLE_GO_ROUTES=1`; needs Go 1.24+) |
 | Local Cloudflare preview with D1 | `npm run preview` |
 | Production build | `npm run build` |
+| Experimental Go build/start (self-host only) | `npm run build:go`, then `npm run start:go` |
 | Typecheck | `npx tsc --noEmit` |
 | Lint | `npm run lint` (ESLint 9; `next lint` was removed in Next 16) |
 | Tests | `npm test` (Node test runner; currently README language lint tests) |
@@ -33,7 +35,7 @@ Read this file before changing code. For setup, env vars, deployment, and route 
 | Apply remote D1 migrations | `npm run cf:migrate` |
 | Deploy Worker | `npm run deploy` (`--keep-vars`) |
 
-CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, and `npm run build`. Another workflow runs the README lint tests. Do not assume `npm run lint` is clean unless you actually run it; it is not part of default CI.
+CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run build`, `npx opennextjs-cloudflare build`, and `npm run build:go` (Go 1.24+ via `actions/setup-go`) plus checks the staged `route.go` was cleaned up. Another workflow runs the README lint tests. Do not assume `npm run lint` is clean unless you actually run it; it is not part of default CI.
 
 ## Next.js 16 conventions
 
@@ -45,6 +47,14 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, and `npm
 - File conventions in use: `layout.tsx`, `loading.tsx`, `error.tsx`, `global-error.tsx`, `not-found.tsx`, plus metadata routes `robots.ts`, `sitemap.ts`, `manifest.ts`.
 - Route handlers use `NextRequest` / `NextResponse`; validate JSON bodies and return consistent `{ error: string }` errors.
 - Images are configured with `images.unoptimized: true` in `next.config.ts` because product images come from external CDNs.
+
+### Experimental Go routes (self-host only)
+
+- Next.js 16.5 supports experimental Go Route Handlers (`route.go`) and `proxy.go` via `experimental.goRoutes` + Turbopack. This repo keeps them **off by default**: production is Cloudflare Workers, and `@opennextjs/cloudflare` does not support Go route handlers (`opennextjs-cloudflare#1564`, no support planned).
+- Opt in only for local/self-hosted Node+Go runs with `NEXT_ENABLE_GO_ROUTES=1` (wrapped by `npm run dev:go`, `npm run build:go`, `npm run start:go`). Requires Go 1.24+ on `PATH` for dev/build; compiled `next start` needs no Go toolchain.
+- Demo source lives outside the app tree at `examples/go-routes/api/go/health/route.go` -> staged to `src/app/api/go/health/route.go`, serving `GET /api/go/health` with `{status,runtime,timestamp}` only when the flag is on. Staging is required because Next/Turbopack fails any build that sees a `route.go` in the app tree while `experimental.goRoutes` is off (`Error: Unable to compile route.go` / `route.go requires experimental.goRoutes: true`). The wrapper stages before spawning, cleans on exit/signals, and `predev`/`prebuild` clean stale staged files. `src/app/api/go` is reserved for staged Go routes.
+- Never set `NEXT_ENABLE_GO_ROUTES` in Cloudflare deploy/CI build steps; it would break the Worker adapter path. Build steps must not contain a `route.go` file in the app tree unless using a `*:go` script.
+- Go handlers use `package route` with top-level `GET`/`POST`/etc. functions taking `(http.ResponseWriter, *http.Request)`. They are always dynamic (no ISR/`generateStaticParams`/`output: 'export'`). `proxy.go` would require a Go module and cannot coexist with `proxy.ts`; not used here.
 
 ## Repository map
 
@@ -63,6 +73,8 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, and `npm
 - `src/contexts/OnboardingContext.tsx` — tour state; auto-starts only on `/` with localStorage key `buywise_v3_tour_done`.
 - `src/hooks/useQuickBuy.ts`, `src/components/quick-buy/*`, `src/app/api/quick-buy/*` — quick-buy flow (mock orders/saved items).
 - `cloudflare/pages-proxy/_worker.js` — Pages proxy to `buywiseai.engrtarun.workers.dev`; rewrites `Origin` for Server Actions.
+- `examples/go-routes/api/go/health/route.go` — opt-in experimental Go Route Handler source, staged to `src/app/api/go/health/route.go` only by Go scripts.
+- `scripts/with-go-routes.mjs` — cross-platform wrapper staging `examples/go-routes/api/**` into `src/app/api/**`, setting `NEXT_ENABLE_GO_ROUTES=1`, and cleaning up on exit (`--clean` for `predev`/`prebuild`).
 - `scripts/check-readmes.mjs`, `tests/readme-languages/*`, `config/languages.json` — README localization lint.
 
 ## Data and auth rules
