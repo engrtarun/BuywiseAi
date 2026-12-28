@@ -10,13 +10,24 @@ OAuth (PKCE + D1 sessions), a self-hosted Qwen LLM endpoint, and Serper product
 search. The repository also ships issue-first governance: issue forms, PR
 template, label catalog, branch ruleset setup, and a PR gate that validates
 linked issues, milestones, and labels. Governance scripts do not run as hosted
-services. The only hosted automation is `POST /api/webhooks/github`: it verifies
-GitHub's `X-Hub-Signature-256` HMAC using Worker secret `GITHUB_WEBHOOK_SECRET`
-(rejects missing/invalid signatures with 401, payloads over 2 MB with 413),
-ignores events other than signed `ping`/`push`, and uses Worker secret
-`GITHUB_AUTO_ISSUE_TOKEN` only to create a Task issue for pushes to head branches
-with commits. It never returns either secret or accepts arbitrary issue content
-from unauthenticated callers.
+services. Hosted repository automation is:
+
+- `POST /api/webhooks/github`: verifies GitHub's `X-Hub-Signature-256` HMAC using
+  Worker secret `GITHUB_WEBHOOK_SECRET` (rejects missing/invalid signatures with
+  401, payloads over 2 MB with 413), ignores events other than signed
+  `ping`/`push`, and uses Worker secret `GITHUB_AUTO_ISSUE_TOKEN` only to create a
+  Task issue for pushes to head branches with commits. It never returns either
+  secret or accepts arbitrary issue content from unauthenticated callers.
+- Scheduled `OpenMySet upstream watcher`
+  (`.github/workflows/openset-upstream-watch.yml`): runs with scoped
+  `GITHUB_TOKEN` (`contents: read`, `issues: write`), reads public upstream
+  `engrtarun/OpenMySet` commit/compare data and existing open issues, and creates
+  or updates one rolling Task issue when upstream moves past
+  `.github/openset-sync.json`. It never pushes code, edits repository contents,
+  or accesses secrets; `--dry-run` skips all issue writes.
+- `CodeQL` (`.github/workflows/codeql.yml`): scans JavaScript/TypeScript on
+  pushes, PRs, and schedule with read-only code access and
+  `security-events: write` only to upload findings.
 
 ### Local and CI Scripts
 
@@ -34,6 +45,15 @@ from unauthenticated callers.
   `scripts/with-go-routes.mjs` stages/cleans the opt-in experimental Go example
   route for local `dev:go`/`build:go`/`start:go` runs. Neither handles
   credentials.
+- `scripts/check-openset-upstream.mjs` is read-only for repository contents.
+  With `--dry-run` it only reads upstream commits/compare data and open issues.
+  Without it, it writes only one rolling issue (create or update) in the target
+  repository using `GITHUB_TOKEN`/`GH_TOKEN`; it never pushes commits or
+  modifies `.github/openset-sync.json`. Scheduled runs use the built-in
+  `GITHUB_TOKEN` with the workflow permissions above.
+- `.github/workflows/codeql.yml` uses `github/codeql-action/init@v4` and
+  `github/codeql-action/analyze@v4` with `build-mode: none` for
+  `javascript-typescript`, uploading results only to GitHub code scanning.
 - `GITHUB_WEBHOOK_SECRET` and `GITHUB_AUTO_ISSUE_TOKEN` are production Worker
   secrets synced by `.github/workflows/deploy.yml` from repository secrets
   `WEBHOOK_SECRET` and `AUTO_ISSUE_TOKEN`. Prefer a fine-grained PAT with

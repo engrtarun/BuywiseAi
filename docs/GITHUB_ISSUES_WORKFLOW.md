@@ -65,6 +65,29 @@ empty pushes are ignored. Webhook setup, secrets, and rotation live in
 [`docs/SETUP.md`](SETUP.md); never paste webhook secrets or tokens into an issue
 or PR.
 
+### Automated issues from OpenMySet updates
+
+The scheduled `OpenMySet upstream watcher` workflow
+(`.github/workflows/openset-upstream-watch.yml`) compares
+`.github/openset-sync.json` with `engrtarun/OpenMySet@main`. When upstream has
+moved past the pinned `sha`, `scripts/check-openset-upstream.mjs` creates or
+updates **one rolling open issue** marked with `<!-- openset-upstream-watch -->`:
+
+- **Title:** `[Task] OpenMySet upstream update available`
+- **Type / milestone:** Task, milestone `Repository updates`
+- **Labels:** `type/chore`, `area/workflow`, `area/ci`, `status/needs-triage`,
+  `priority/medium`
+- **Body:** pinned baseline, latest upstream SHA, compare link, commit and
+  changed-file summary, and adoption checklist.
+
+When the baseline matches upstream, the watcher exits 0 without writing
+anything. It never pushes code, edits the baseline, or opens duplicate rolling
+issues. Review the compare link and adopt changes in a separate issue-first
+branch/PR that updates `.github/openset-sync.json` (`sha` and `syncedAt`) and
+preserves BuyWise-specific edits. Manual checks support the workflow dispatch
+`dry_run` input or
+`node scripts/check-openset-upstream.mjs --repo engrtarun/BuywiseAi --dry-run`.
+
 ## 2. Naming and storytelling
 
 Clear names and a why-focused narrative are part of the definition of done.
@@ -72,10 +95,10 @@ Load the matching repo-local skill before doing this work.
 
 | Artifact | Convention | Example |
 | --- | --- | --- |
-| Issue title | `[Type] Imperative outcome`, ≤72 characters | `[Feature] Add OAuth login for workspace members` |
+| Issue title | `[Type] Imperative outcome`, at most 72 characters | `[Feature] Add OAuth login for workspace members` |
 | Issue type | GitHub issue type `Bug`, `Feature`, or `Task` (canonical; `type/*` label mirrors it for filtering) | `Feature` + `type/feature` |
 | Branch | `<type>/issue-<number>-<kebab-description>` | `feature/issue-12-add-oauth-login` |
-| Commit subject | Conventional Commits, imperative, ≤72 characters, no period | `feat(auth): add OAuth login for workspace members` |
+| Commit subject | Conventional Commits, imperative, at most 72 characters, no period | `feat(auth): add OAuth login for workspace members` |
 | Commit body | Explain the problem, why this change was made, and trade-offs | before/after behavior and user impact |
 | PR description | Summary, linked issue, changes, verification, risk/rollback | [`.github/pull_request_template.md`](../.github/pull_request_template.md) |
 
@@ -275,9 +298,12 @@ ruleset requiring the `Issue & label gate` check plus non-fast-forward and
 deletion protection; pass `--admin-bypass` only if maintainers intentionally
 need a bypass.
 
-Upstream kit changes are not auto-synced. Review them in a separate issue/PR and
-preserve the BuyWise-specific adaptations in `AGENTS.md`, `CONTRIBUTING.md`,
-`SECURITY.md`, `docs/TRANSLATIONS.md`, and `docs/SETUP.md`.
+Upstream kit changes are not auto-synced. The scheduled OpenMySet upstream
+watcher opens or updates one rolling issue when `engrtarun/OpenMySet@main` moves
+past the pinned `.github/openset-sync.json`; review that issue and adopt changes
+in a separate issue/PR while preserving the BuyWise-specific adaptations in
+`AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/TRANSLATIONS.md`, and
+`docs/SETUP.md`.
 
 The `Issue & label gate` workflow runs the validator checked out from the base
 branch (`main`), so a PR cannot weaken its own check. On the first rollout PR

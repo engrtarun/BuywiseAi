@@ -18,7 +18,7 @@ BuyWise AI is a Next.js 16.5.3 App Router application deployed to Cloudflare Wor
 | Database | Cloudflare D1 binding `DB`, Drizzle ORM (`drizzle-orm`), schema in `src/db/schema.ts` |
 | Auth | Google OAuth 2.0 with PKCE, HttpOnly `bw_session` cookie, D1 `users` + `user_sessions` |
 | Deploy | `@opennextjs/cloudflare` Worker + Cloudflare Pages proxy Worker (`cloudflare/pages-proxy/_worker.js`) |
-| Tests | Node built-in test runner (`tests/**/*.test.mjs`), README language lint |
+| Tests | Node built-in test runner (`tests/**/*.test.mjs`), README language lint, workflow governance/watcher tests |
 
 There is no Supabase dependency, no NextAuth, no Gemini, and no Groq runtime. Old comments or log prefixes may still mention Gemini/Groq, but no code imports `@google/generative-ai`.
 
@@ -62,7 +62,7 @@ Other scripts:
 | `npm run lint` | ESLint 9 flat config (`eslint`). Next 16 removed `next lint`. |
 | `npm test` | Node test runner for `tests/**/*.test.mjs` |
 | `npx tsc --noEmit` | TypeScript check |
-| `npm run check` | Syntax check for repository scripts (`check-readmes`, `with-go-routes`, PR validator, label and ruleset helpers) |
+| `npm run check` | Syntax check for repository scripts (`check-readmes`, `with-go-routes`, `check-openset-upstream`, PR validator, label and ruleset helpers) |
 
 For local Cloudflare preview, put local secrets in `.dev.vars` (never commit it). Do not use `.env.local` for Worker preview secrets.
 
@@ -84,8 +84,16 @@ Maintainer commands (require `gh` authentication; the scripts do not store secre
 | `node scripts/sync-labels.mjs --repo engrtarun/BuywiseAi` | Upsert the 56 labels from `config/labels.json`; never deletes existing labels. |
 | `node scripts/setup-ruleset.mjs --repo engrtarun/BuywiseAi` | Create/update the active `main` ruleset requiring `Issue & label gate` plus non-fast-forward and deletion protection. Run after the rollout PR merges; add `--admin-bypass` only if intended. |
 | `node scripts/check-readmes.mjs` | Validate all README translations against `config/languages.json`. |
-| `npm test` | Run README language lint tests and issue-workflow governance tests. |
+| `node scripts/check-openset-upstream.mjs --repo engrtarun/BuywiseAi --dry-run` | Report whether upstream OpenMySet moved past `.github/openset-sync.json` without creating or updating an issue. Needs `GITHUB_TOKEN` or `GH_TOKEN` (read upstream + read issues). Without `--dry-run`, creates/updates one rolling Task issue; the scheduled workflow runs it daily with the built-in `GITHUB_TOKEN`. |
+| `npm test` | Run README language lint, issue-workflow governance/watcher, and webhook tests. |
 | `npm run check` | Syntax-check repository scripts. |
+
+### OpenMySet upstream watcher
+
+- `.github/openset-sync.json` pins the last reviewed upstream commit (`upstream`, `ref`, `sha`, `syncedAt`). Upstream is `engrtarun/OpenMySet@main` (public).
+- `.github/workflows/openset-upstream-watch.yml` runs daily at 06:17 UTC and on `workflow_dispatch` (input `dry_run`). It compares the pinned `sha` with upstream and, when upstream moved, creates or updates one rolling open issue titled `[Task] OpenMySet upstream update available`: type `Task`, milestone `Repository updates`, labels `type/chore`, `area/workflow`, `area/ci`, `status/needs-triage`, `priority/medium`, marker `<!-- openset-upstream-watch -->`. The body includes the compare link and commit/file summary. Up to date exits 0 with no issue writes; it never edits code or the baseline.
+- Implementation lives in `scripts/check-openset-upstream.mjs`; tests live in `tests/issue-workflow/openset-upstream-watch.test.mjs`. To adopt upstream changes, use an issue-first branch/PR, update `sha` and `syncedAt` in `.github/openset-sync.json`, and preserve BuyWise-specific adaptations.
+- Manual check: `node scripts/check-openset-upstream.mjs --repo engrtarun/BuywiseAi --dry-run` (needs `GITHUB_TOKEN` or `GH_TOKEN`; `--baseline path` overrides the JSON path). Set `GITHUB_API_URL` only for GitHub Enterprise API endpoints.
 
 ## Experimental Go Route Handlers (Next.js 16.5)
 
@@ -275,8 +283,10 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 - `npm run build:go` compiles the opt-in Go route; the Cloudflare adapter build step runs with the flag unset to ensure production still builds without Go routes.
 - `.github/workflows/readme-lint.yml` runs `npm run check`, `npm test`, and `node scripts/check-readmes.mjs`.
 - `.github/workflows/issue-label-gate.yml` runs on PRs (and manual dispatch) with read-only `contents`, `issues`, and `pull-requests` permissions. It validates the linked open issue, issue type, milestone, and label facets. On the first rollout PR it bootstraps the validator from the PR head because `main` does not have it yet; later PRs use the trusted base-branch copy.
-- `npm run check` syntax-checks `scripts/check-readmes.mjs`, `scripts/with-go-routes.mjs`, `.github/scripts/validate-pr-governance.mjs`, `scripts/sync-labels.mjs`, and `scripts/setup-ruleset.mjs`.
-- `npm test` runs `tests/readme-languages/*`, `tests/issue-workflow/*`, and `tests/github-webhook.test.mjs` (HMAC signature verification and push-issue formatting).
+- `.github/workflows/openset-upstream-watch.yml` runs daily (cron `17 6 * * *`) and via `workflow_dispatch` (`dry_run` boolean) with `contents: read` and `issues: write`. It checks `.github/openset-sync.json` against `engrtarun/OpenMySet@main`, opens or updates one rolling Task issue, and never pushes code or edits the baseline.
+- `.github/workflows/codeql.yml` runs CodeQL (`javascript-typescript`, `build-mode: none`) on pushes to `main`, PRs to `main`, weekly (`41 5 * * 1`), and manual dispatch with read-only code access plus `security-events: write` for findings upload. The repository is public, so code scanning is available.
+- `npm run check` syntax-checks `scripts/check-readmes.mjs`, `scripts/with-go-routes.mjs`, `scripts/check-openset-upstream.mjs`, `.github/scripts/validate-pr-governance.mjs`, `scripts/sync-labels.mjs`, and `scripts/setup-ruleset.mjs`.
+- `npm test` runs `tests/readme-languages/*`, `tests/issue-workflow/*` (PR governance and OpenMySet upstream watcher), and `tests/github-webhook.test.mjs` (HMAC signature verification and push-issue formatting).
 - `scripts/check-readmes.mjs` validates every README listed in `config/languages.json` (English, Hindi, plus 21 translations = 23 READMEs): shared language bar, identical `###` heading counts, identical code fence counts, identical relative link sets, existing relative links, the five social icons in order, README-lint badge presence, and no untranslated footer in `README.hi.md`.
 - If you edit any README, keep every translation aligned and run `npm test && node scripts/check-readmes.mjs`.
 
@@ -288,6 +298,7 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 - `npm run dev` cannot exercise D1-backed auth/profile/history/quick-buy actions; use `npm run preview` or deployed Worker.
 - Production deploy workflow syncs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`, optional `QWEN_BASE_URL`, and required `GITHUB_AUTO_ISSUE_TOKEN`/`GITHUB_WEBHOOK_SECRET` (from repo secrets `AUTO_ISSUE_TOKEN`/`WEBHOOK_SECRET`). It still does not sync `SERPER_API_KEY`, `HUGGINGFACE_API_KEY`, `QWEN_MODEL`, or `QWEN_ENDPOINT_URL`; set them manually or extend `.github/workflows/deploy.yml`.
 - GitHub push webhook is manual repository configuration and is not reproducible from git. It creates one Task issue per branch push with commits (no dedupe beyond delivery id comment), skips tag pushes/deletes/empty pushes, and hardcodes repo `engrtarun/BuywiseAi` plus milestone number `2`. The issue token should be a fine-grained PAT scoped to this repo (`issues: write`) rather than a broad maintainer token.
+- OpenMySet upstream updates are not auto-applied: `.github/openset-sync.json` is updated only by an adopting PR, and the watcher only maintains one rolling issue. It never pushes code, changes repo files, or consumes repository secrets; it uses the workflow's built-in `GITHUB_TOKEN` with `contents: read` and `issues: write`.
 - Legacy packages remain in `package.json` (for example `@google/generative-ai`, `@upstash/vector`, `@floating-ui/*`, `shadcn`, `ts-node`, Jest/testing-library dev dependencies). They have no runtime imports in `src/`, but removing them requires regenerating `package-lock.json`.
 - Hardcoded Serper fallback keys were removed from `src/lib/agents/keyManager.ts`. Any key ever committed must be rotated in Serper.
 - `/welcome` and the duplicate `/chat` page were removed; `/chat` still 308-redirects to `/` for old links.
@@ -310,4 +321,8 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 | Webhook returns 502 | GitHub rejected issue creation: token lacks `issues: write` or milestone `2` "Repository updates" is missing/closed. Check Worker logs for `[github-webhook] issue create failed`. |
 | Ping delivery failed | Confirm `https://buywiseai.pages.dev/api/webhooks/github` is deployed, active, and reachable; redeliver ping from GitHub webhook settings. |
 | Deploy fails with "Missing required repository secrets" | Set `AUTO_ISSUE_TOKEN` and `WEBHOOK_SECRET` alongside the existing Google/Qwen repo secrets. |
+| Watcher fails with `401 Bad credentials` | Local `GITHUB_TOKEN`/`GH_TOKEN` is missing or expired; in Actions the script uses the built-in `secrets.GITHUB_TOKEN`. |
+| Watcher fails with `Milestone "Repository updates" not found or closed` | Reopen or create the open milestone `Repository updates`; the watcher cannot file issues without it. |
+| Watcher fails with `403 Resource not accessible by integration` | The workflow token cannot write issues; verify repository/org Actions settings allow `issues: write` (the workflow requests `issues: write`). |
+| Watcher logs a compare `(404)` warning | The pinned SHA/ref is missing upstream; refresh `.github/openset-sync.json` in an adopting PR or fix `upstream`/`ref`. |
 | Workflow script cannot resolve repo or `gh` auth | Run `gh auth login` or pass `--repo engrtarun/BuywiseAi`; settings scripts only change GitHub when run by a maintainer. |
