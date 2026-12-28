@@ -2,10 +2,12 @@
 # Copilot / coding agent instructions
 
 BuyWise AI is a Next.js 16.5.3 App Router app deployed to Cloudflare Workers with
-Cloudflare D1 as its only database. Read [`AGENTS.md`](../AGENTS.md),
+Cloudflare D1 as its only database. Canonical repository:
+[`engrtarun/BuywiseAi`](https://github.com/engrtarun/BuywiseAi) (default branch
+`main`; live at https://buywiseai.pages.dev). Read [`AGENTS.md`](../AGENTS.md),
 [`docs/SETUP.md`](../docs/SETUP.md), and
 [`docs/GITHUB_ISSUES_WORKFLOW.md`](../docs/GITHUB_ISSUES_WORKFLOW.md) before
-doing any work in `engrtarun/BuywiseAi`.
+doing any work in this repo.
 
 **No issue, no work.** Before editing any file, creating a branch, committing,
 opening a PR, or deploying, search the repository issues and create or reuse a

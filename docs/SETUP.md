@@ -1,6 +1,9 @@
 # BuyWise AI Setup Guide
 
-Last verified: 2026-12-28 against `main` (`6f8b2aec7ba9adc6cfe18e425337f159aff54dbd`).
+Last verified: 2026-12-28 against `main` (`8f5a6ccae33ec096b5e5694215ee3ee3e40c231d`).
+
+- **Repository:** https://github.com/engrtarun/BuywiseAi (default branch `main`). No Git submodules; vendored skills and examples are committed directly.
+- **Live site:** https://buywiseai.pages.dev (Cloudflare Pages proxy -> `buywiseai.engrtarun.workers.dev`).
 
 BuyWise AI is a Next.js 16.5.3 App Router application deployed to Cloudflare Workers through OpenNext, with Cloudflare D1 as its only database. Google OAuth is custom (PKCE + server-side sessions in D1). The LLM runtime is a self-hosted Qwen 2.5 Coder endpoint; product search uses Serper.
 
@@ -122,6 +125,8 @@ Requirements and limits: Go 1.24+ is needed for dev/build (`next start` runs the
 | `QWEN_ENDPOINT_URL` | Optional | Remote endpoint JSON, default `https://raw.githubusercontent.com/researchtarundilwal/server-Qwen2.5Coder/live/endpoint.json`. Parsed keys: `base_url`, `baseUrl`, or `url`; optional `model`. Cached 60 seconds. |
 | `QWEN_MODEL` | Optional | Default `qwen2.5-coder:7b`. |
 | `HUGGINGFACE_API_KEY` | Optional | Enables Hugging Face cross-encoder reranking in deep research. Falls back to lexical reranking on timeout/error. |
+| `GITHUB_WEBHOOK_SECRET` | Yes for push webhook | Worker secret; HMAC-SHA256 secret configured on the GitHub repository push webhook. Synced by deploy from GitHub Actions repository secret `GITHUB_WEBHOOK_SECRET`. Never commit it. |
+| `GITHUB_AUTO_ISSUE_TOKEN` | Yes for push webhook | Worker secret; GitHub token used by `/api/webhooks/github` to create Task issues. Synced by deploy from GitHub Actions repository secret `AUTO_ISSUE_TOKEN`. Prefer a fine-grained PAT limited to this repo with `issues: write`. Never commit it. |
 
 Qwen client behaviour (`src/lib/qwen.ts`): JSON mode uses `response_format: { type: "json_object" }`, default timeout 82s, default max tokens 220, default temperature 0.4. Busy responses (HTTP 429, 502, 503) retry after 2.5s, 5s, 10s, and 15s.
 
@@ -133,7 +138,7 @@ ${NEXT_PUBLIC_SITE_URL}/api/auth/google/callback
 
 Local example if you run on port 3000: `http://localhost:3000/api/auth/google/callback`. OAuth routes are dynamic and use PKCE S256 with state/verifier cookies.
 
-Never commit real secrets. Production secrets live as Cloudflare Worker secrets (`npx wrangler secret put <NAME>`). GitHub Actions uses repository secrets for `CLOUDFLARE_API_TOKEN` and optionally secret sync.
+Never commit real secrets. Production secrets live as Cloudflare Worker secrets (`npx wrangler secret put <NAME>`). GitHub Actions uses repository secrets for `CLOUDFLARE_API_TOKEN` and secret sync (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`, optional `QWEN_BASE_URL`, `AUTO_ISSUE_TOKEN`, `GITHUB_WEBHOOK_SECRET`).
 
 ## Cloudflare deployment
 
@@ -145,13 +150,39 @@ Files involved:
   1. `npm install`
   2. `npx wrangler d1 migrations apply buywiseai --remote`
   3. `npm run deploy` with `QWEN_API_KEY=build-placeholder`
-  4. Sync Worker secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`, optional `QWEN_BASE_URL`
+  4. Sync Worker secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`, optional `QWEN_BASE_URL`, required `GITHUB_AUTO_ISSUE_TOKEN` (repo secret `AUTO_ISSUE_TOKEN`), and required `GITHUB_WEBHOOK_SECRET` (repo secret `GITHUB_WEBHOOK_SECRET`). Missing required secrets fail the deploy step.
   5. Deploy Pages proxy: `wrangler pages deploy cloudflare/pages-proxy --project-name buywiseai --branch main --commit-dirty=true`
 - `cloudflare/pages-proxy/_worker.js` — proxies requests to `https://buywiseai.engrtarun.workers.dev`, preserves path/query, rewrites `Origin` only for Server Actions (`next-action` header), and rewrites redirect `Location` back to the public host.
 
 Live site: https://buywiseai.pages.dev
 
 Important deployment gap: the workflow does not sync `SERPER_API_KEY` (or rotated `SERPER_API_KEY_*`), `HUGGINGFACE_API_KEY`, `QWEN_MODEL`, or `QWEN_ENDPOINT_URL` to the Worker. Set them once with `npx wrangler secret put SERPER_API_KEY` (and the others as needed), or add them to the workflow's secret sync step. Without `SERPER_API_KEY`, Explore/Deep Research product search fails even if the build succeeds.
+
+## GitHub push webhook (auto-created issues)
+
+The repository push webhook posts to `https://buywiseai.pages.dev/api/webhooks/github`. The route verifies `X-Hub-Signature-256` (HMAC-SHA256 over the raw body using `GITHUB_WEBHOOK_SECRET`), answers signed `ping` events with HTTP 200, and ignores non-`push` events.
+
+For `push` events on `refs/heads/*` with at least one commit, it creates a GitHub issue through the REST API using `GITHUB_AUTO_ISSUE_TOKEN`:
+
+- **Title:** `Update pushed to <branch>: <shortSha> — <first commit subject>`
+- **Type / milestone:** Task, milestone `2` "Repository updates"
+- **Labels:** `type/chore`, `area/ci`, `status/needs-triage`, `priority/low`
+- **Body:** repository link, branch, head commit, compare URL, pusher, up to 20 commits, and the GitHub delivery id in an HTML comment.
+
+Tag pushes, branch deletes (`deleted: true`), empty pushes, and other repositories are ignored with HTTP 200/202. No retry deduplication exists beyond the delivery id comment.
+
+GitHub repository webhook setup (manual, not stored in git):
+
+```bash
+gh api repos/engrtarun/BuywiseAi/hooks -f name=web \
+  -f "config[url]=https://buywiseai.pages.dev/api/webhooks/github" \
+  -f config[content_type]=json -f "config[secret]=$GITHUB_WEBHOOK_SECRET" \
+  -f config[insecure_ssl]=0 -F active=true -f 'events[]=push'
+```
+
+Repository Actions secrets required for deploy: `AUTO_ISSUE_TOKEN` (GitHub token with `issues: write` on this repo) and `GITHUB_WEBHOOK_SECRET` (same value as the webhook config secret). To rotate: update the GitHub Actions secret, update the repo webhook secret, then redeploy `main` (or run the deploy workflow manually) so Wrangler syncs the new Worker secrets.
+
+Verify deliveries with `gh api repos/engrtarun/BuywiseAi/hooks/<id>/deliveries` (ping should be 200) or create a throwaway branch push and confirm the new Task issue appears; deleting that branch should not create another issue.
 
 ## Database (Cloudflare D1)
 
@@ -220,6 +251,7 @@ API route handlers:
 | `/api/suggested-prompts` | POST | Returns default prompts. |
 | `/api/suggestions` | GET | Returns default suggestions; force-dynamic. |
 | `/api/go/health` | GET | Experimental Go Route Handler; registered only when `NEXT_ENABLE_GO_ROUTES=1` (self-host only, not Cloudflare). |
+| `/api/webhooks/github` | POST | GitHub push webhook receiver. Verifies `X-Hub-Signature-256`, handles signed `ping`, and auto-creates a Task issue on `push` to a head branch with commits. Requires `GITHUB_WEBHOOK_SECRET` + `GITHUB_AUTO_ISSUE_TOKEN`; see the webhook section above. |
 
 Server actions live in `src/app/actions/chat.ts` (`"use server"`): session creation, message persistence, listing, pin/rename/delete, requirements update, title generation, and token-limit helpers.
 
@@ -244,7 +276,7 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 - `.github/workflows/readme-lint.yml` runs `npm run check`, `npm test`, and `node scripts/check-readmes.mjs`.
 - `.github/workflows/issue-label-gate.yml` runs on PRs (and manual dispatch) with read-only `contents`, `issues`, and `pull-requests` permissions. It validates the linked open issue, issue type, milestone, and label facets. On the first rollout PR it bootstraps the validator from the PR head because `main` does not have it yet; later PRs use the trusted base-branch copy.
 - `npm run check` syntax-checks `scripts/check-readmes.mjs`, `scripts/with-go-routes.mjs`, `.github/scripts/validate-pr-governance.mjs`, `scripts/sync-labels.mjs`, and `scripts/setup-ruleset.mjs`.
-- `npm test` runs `tests/readme-languages/*` and `tests/issue-workflow/*`.
+- `npm test` runs `tests/readme-languages/*`, `tests/issue-workflow/*`, and `tests/github-webhook.test.mjs` (HMAC signature verification and push-issue formatting).
 - `scripts/check-readmes.mjs` validates every README listed in `config/languages.json` (English, Hindi, plus 21 translations = 23 READMEs): shared language bar, identical `###` heading counts, identical code fence counts, identical relative link sets, existing relative links, the five social icons in order, README-lint badge presence, and no untranslated footer in `README.hi.md`.
 - If you edit any README, keep every translation aligned and run `npm test && node scripts/check-readmes.mjs`.
 
@@ -254,7 +286,8 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 - Semantic caching is disabled/no-op; `@upstash/vector` and Upstash env vars are unused.
 - Checkout and payment are mocked; virtual wardrobe uses mock/local data.
 - `npm run dev` cannot exercise D1-backed auth/profile/history/quick-buy actions; use `npm run preview` or deployed Worker.
-- Production deploy workflow does not sync `SERPER_API_KEY`, `HUGGINGFACE_API_KEY`, `QWEN_MODEL`, or `QWEN_ENDPOINT_URL`; set them manually or extend `.github/workflows/deploy.yml`.
+- Production deploy workflow syncs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`, optional `QWEN_BASE_URL`, and required `GITHUB_AUTO_ISSUE_TOKEN`/`GITHUB_WEBHOOK_SECRET` (from repo secrets `AUTO_ISSUE_TOKEN`/`GITHUB_WEBHOOK_SECRET`). It still does not sync `SERPER_API_KEY`, `HUGGINGFACE_API_KEY`, `QWEN_MODEL`, or `QWEN_ENDPOINT_URL`; set them manually or extend `.github/workflows/deploy.yml`.
+- GitHub push webhook is manual repository configuration and is not reproducible from git. It creates one Task issue per branch push with commits (no dedupe beyond delivery id comment), skips tag pushes/deletes/empty pushes, and hardcodes repo `engrtarun/BuywiseAi` plus milestone number `2`. The issue token should be a fine-grained PAT scoped to this repo (`issues: write`) rather than a broad maintainer token.
 - Legacy packages remain in `package.json` (for example `@google/generative-ai`, `@upstash/vector`, `@floating-ui/*`, `shadcn`, `ts-node`, Jest/testing-library dev dependencies). They have no runtime imports in `src/`, but removing them requires regenerating `package-lock.json`.
 - Hardcoded Serper fallback keys were removed from `src/lib/agents/keyManager.ts`. Any key ever committed must be rotated in Serper.
 - `/welcome` and the duplicate `/chat` page were removed; `/chat` still 308-redirects to `/` for old links.
@@ -272,4 +305,9 @@ Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and 
 | README lint fails | Sync all READMEs listed in `config/languages.json`: same `###` count, same code fences, same relative links, five icons in order, language bar exact. |
 | Build passes but login fails on deployment | Worker secrets not set (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`) or D1 migrations not applied. |
 | `Issue & label gate` fails | Link an open same-repo issue with `Closes #N`/`Refs #N`; set issue type and milestone; apply one `type/*`, 1–2 `area/*`, at most one `status/*`, at most one `priority/*`/`severity:*`, max 8 labels. |
+| Webhook returns 401 | Signature mismatch: webhook config secret must equal Worker `GITHUB_WEBHOOK_SECRET`, and payload must be raw JSON. Re-set the webhook secret and redeploy after rotating. |
+| Webhook returns 500 | Worker secrets `GITHUB_WEBHOOK_SECRET` or `GITHUB_AUTO_ISSUE_TOKEN` are missing; run deploy with repo secrets `GITHUB_WEBHOOK_SECRET` and `AUTO_ISSUE_TOKEN` set. |
+| Webhook returns 502 | GitHub rejected issue creation: token lacks `issues: write` or milestone `2` "Repository updates" is missing/closed. Check Worker logs for `[github-webhook] issue create failed`. |
+| Ping delivery failed | Confirm `https://buywiseai.pages.dev/api/webhooks/github` is deployed, active, and reachable; redeliver ping from GitHub webhook settings. |
+| Deploy fails with "Missing required repository secrets" | Set `AUTO_ISSUE_TOKEN` and `GITHUB_WEBHOOK_SECRET` alongside the existing Google/Qwen repo secrets. |
 | Workflow script cannot resolve repo or `gh` auth | Run `gh auth login` or pass `--repo engrtarun/BuywiseAi`; settings scripts only change GitHub when run by a maintainer. |

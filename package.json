@@ -2,6 +2,16 @@
   "name": "buywise-ai",
   "version": "0.1.0",
   "private": true,
+  "description": "BuyWise AI — AI-powered shopping assistant built with Next.js 16, Cloudflare Workers/D1, and Qwen.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/engrtarun/BuywiseAi.git"
+  },
+  "homepage": "https://buywiseai.pages.dev",
+  "bugs": {
+    "url": "https://github.com/engrtarun/BuywiseAi/issues"
+  },
   "scripts": {
     "predev": "node scripts/with-go-routes.mjs --clean",
     "dev": "next dev",

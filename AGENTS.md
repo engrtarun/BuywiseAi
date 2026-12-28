@@ -8,6 +8,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 Read this file before changing code. For setup, env vars, deployment, and route details see [docs/SETUP.md](docs/SETUP.md). For contributor workflow see [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/GITHUB_ISSUES_WORKFLOW.md](docs/GITHUB_ISSUES_WORKFLOW.md).
 
+- **Canonical repository:** https://github.com/engrtarun/BuywiseAi (default branch `main`). This repo has no Git submodules; vendored skills and examples are committed directly.
+- **Public URL:** https://buywiseai.pages.dev (Cloudflare Pages proxy -> `buywiseai.engrtarun.workers.dev`).
+- **Repo metadata:** `package.json` carries `repository`, `homepage`, `bugs`, `description`, and `license`; keep them pointing at this repo and live URL.
+
 <!-- BEGIN:issue-first-workflow -->
 ## Issue-first workflow (mandatory)
 
@@ -236,6 +240,7 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run
 - `cloudflare/pages-proxy/_worker.js` — Pages proxy to `buywiseai.engrtarun.workers.dev`; rewrites `Origin` for Server Actions.
 - `examples/go-routes/api/go/health/route.go` — opt-in experimental Go Route Handler source, staged to `src/app/api/go/health/route.go` only by Go scripts.
 - `scripts/with-go-routes.mjs` — cross-platform wrapper staging `examples/go-routes/api/**` into `src/app/api/**`, setting `NEXT_ENABLE_GO_ROUTES=1`, and cleaning up on exit (`--clean` for `predev`/`prebuild`).
+- `src/app/api/webhooks/github/route.ts`, `src/lib/github-webhook.ts`, `tests/github-webhook.test.mjs` — GitHub push webhook receiver, HMAC verification/issue formatting helpers, and tests. Receives GitHub `push` events, verifies `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET`, and creates a Task issue via the GitHub REST API with `GITHUB_AUTO_ISSUE_TOKEN` (milestone `2` "Repository updates"; labels `type/chore`, `area/ci`, `status/needs-triage`, `priority/low`). Skips deleted branches, tags, and empty pushes. Setup and rotation live in `docs/SETUP.md`.
 - `scripts/check-readmes.mjs`, `tests/readme-languages/*`, `config/languages.json` — README localization lint.
 - `.github/workflows/issue-label-gate.yml`, `.github/scripts/validate-pr-governance.mjs`, `.github/ISSUE_TEMPLATE/*`, `.github/pull_request_template.md` — issue-first PR gate, issue forms, and PR template.
 - `.github/copilot-instructions.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/GITHUB_ISSUES_WORKFLOW.md`, `docs/TRANSLATIONS.md`, `docs/AI_USAGE_OPTIMIZATION.md` — contributor workflow, translation, security, and AI-stack docs.
@@ -248,7 +253,8 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run
 - Session cookie is `bw_session` (`sessionId.secret`), secret stored hashed (SHA-256) in `user_sessions`, 30-day TTL. Do not log tokens, keys, cookies, or secrets.
 - `NEXT_PUBLIC_SITE_URL` drives OAuth redirect origin (`${siteUrl}/api/auth/google/callback`). Keep production default `https://buywiseai.pages.dev`.
 - Profile validation lives in `src/app/api/profile/route.ts`; keep server-side validation for any new fields.
-- Production Worker secret sync gap: `.github/workflows/deploy.yml` syncs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`, optional `QWEN_BASE_URL`; it does **not** sync `SERPER_API_KEY`, `HUGGINGFACE_API_KEY`, `QWEN_MODEL`, or `QWEN_ENDPOINT_URL`. Treat those as manually configured Worker secrets or update the workflow.
+- Production Worker secret sync: `.github/workflows/deploy.yml` syncs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`, optional `QWEN_BASE_URL`, `GITHUB_AUTO_ISSUE_TOKEN` (repo secret `AUTO_ISSUE_TOKEN`), and `GITHUB_WEBHOOK_SECRET` (repo secret `GITHUB_WEBHOOK_SECRET`). It does **not** sync `SERPER_API_KEY`, `HUGGINGFACE_API_KEY`, `QWEN_MODEL`, or `QWEN_ENDPOINT_URL`; set those manually or extend the workflow. Deploy fails if `AUTO_ISSUE_TOKEN` or `GITHUB_WEBHOOK_SECRET` is missing.
+- GitHub push webhook is repository configuration, not tracked in git: `https://buywiseai.pages.dev/api/webhooks/github`, `application/json`, event `push` only, secret matching Worker secret `GITHUB_WEBHOOK_SECRET`. Creating the webhook sends a signed `ping`; expect HTTP 200. Never put webhook secrets or tokens in files, chat, or issues.
 
 ## Chat behaviour that must not regress
 
@@ -275,6 +281,7 @@ CI (`.github/workflows/ci.yml`) runs `npm install`, `npx tsc --noEmit`, `npm run
 - Do not restore `agent-skills-local/`, `supabase/`, `chat_data/`, Docker files, or dead agent/component modules removed in the cleanup. Use git history if you truly need old code.
 - Legacy packages still in `package.json` (`@google/generative-ai`, `@upstash/vector`, `@floating-ui/*`, `shadcn`, `ts-node`, testing-library/Jest dev deps) have no runtime imports in `src/`. Removing them needs a lockfile regeneration in a remote environment.
 - Hardcoded Serper fallback keys were removed from `src/lib/agents/keyManager.ts`; only env-provided keys are used now. Rotate any previously committed keys.
+- GitHub push webhook only reacts to `push` to head branches with commits; tag pushes, branch deletes, and empty pushes are ignored. It hardcodes repo `engrtarun/BuywiseAi` and milestone number `2`; update the route if the repo or milestone numbering changes. No retry deduplication beyond the delivery id in the issue footer.
 
 <!-- BEGIN:ai-usage-stack -->
 ## AI usage optimization stack

@@ -32,7 +32,7 @@ jobs:
           QWEN_API_KEY: build-placeholder
       - name: Sync Worker secrets
         run: |
-          if [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$GOOGLE_CLIENT_SECRET" ] || [ -z "$QWEN_API_KEY" ]; then
+          if [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$GOOGLE_CLIENT_SECRET" ] || [ -z "$QWEN_API_KEY" ] || [ -z "$AUTO_ISSUE_TOKEN" ] || [ -z "$GITHUB_WEBHOOK_SECRET" ]; then
             echo "Missing required repository secrets" >&2
             exit 1
           fi
@@ -42,10 +42,14 @@ jobs:
           if [ -n "$QWEN_BASE_URL" ]; then
             printf '%s' "$QWEN_BASE_URL" | npx wrangler secret put QWEN_BASE_URL
           fi
+          printf '%s' "$AUTO_ISSUE_TOKEN" | npx wrangler secret put GITHUB_AUTO_ISSUE_TOKEN
+          printf '%s' "$GITHUB_WEBHOOK_SECRET" | npx wrangler secret put GITHUB_WEBHOOK_SECRET
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
           QWEN_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
+          AUTO_ISSUE_TOKEN: ${{ secrets.AUTO_ISSUE_TOKEN }}
+          GITHUB_WEBHOOK_SECRET: ${{ secrets.GITHUB_WEBHOOK_SECRET }}
       - name: Deploy Pages proxy
         run: npx wrangler pages deploy cloudflare/pages-proxy --project-name buywiseai --branch main --commit-dirty=true
