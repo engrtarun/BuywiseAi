@@ -36,7 +36,7 @@ from unauthenticated callers.
   credentials.
 - `GITHUB_WEBHOOK_SECRET` and `GITHUB_AUTO_ISSUE_TOKEN` are production Worker
   secrets synced by `.github/workflows/deploy.yml` from repository secrets
-  `GITHUB_WEBHOOK_SECRET` and `AUTO_ISSUE_TOKEN`. Prefer a fine-grained PAT with
+  `WEBHOOK_SECRET` and `AUTO_ISSUE_TOKEN`. Prefer a fine-grained PAT with
   `issues: write` scoped to `engrtarun/BuywiseAi` only; rotate by updating both
   the repo secret/webhook config and redeploying. Never commit either value.
 

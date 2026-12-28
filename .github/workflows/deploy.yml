@@ -50,6 +50,6 @@ jobs:
           QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
           QWEN_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
           AUTO_ISSUE_TOKEN: ${{ secrets.AUTO_ISSUE_TOKEN }}
-          GITHUB_WEBHOOK_SECRET: ${{ secrets.GITHUB_WEBHOOK_SECRET }}
+          GITHUB_WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
       - name: Deploy Pages proxy
         run: npx wrangler pages deploy cloudflare/pages-proxy --project-name buywiseai --branch main --commit-dirty=true
