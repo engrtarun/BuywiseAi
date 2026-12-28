@@ -1,31 +1,12 @@
 
 /**
- * CHAT MODES CONVENTION DOCUMENTATION:
- * 
- * 1. EXPLORE MODE (default):
- *    - Gemini responds with plain prose text (max 2 lines).
- *    - It appends a tag `[Search: <query>]` at the end to trigger the product carousel.
- *    - Example: "Here are some awesome jackets. [Search: jackets]"
- *    - If a complex query is sent, it can append `[SuggestMode: deep_research]`.
- * 
- * 2. DEEP RESEARCH MODE:
- *    - Gemini returns ONLY a raw JSON payload (no markdown code blocks, no other text).
- *    - Clarifying Question payload format:
- *      {
- *        "type": "clarifying_question",
- *        "acknowledgement": "A short comment on their answer...",
- *        "question": "The question string",
- *        "options": ["Option A", "Option B", "Option C"],
- *        "allow_skip": true,
- *        "allow_custom": true
- *      }
- *    - Final Results payload format:
- *      {
- *        "type": "results",
- *        "acknowledgement": "Hero products found...",
- *        "primary_query": "Urban Classic Black Denim Jacket",
- *        "backup_queries": ["Minimalist White Cotton Tee", "Vintage Wash Relaxed Jeans"]
- *      }
+ * BuyWise Chat API — orchestrates Explore and Deep Research replies.
+ *
+ * The chat client selects the mode explicitly; this route never reroutes modes.
+ * Qwen produces JSON replies: Explore uses search_intent, explore_carousel, or
+ * text_response; Deep Research uses clarifying_question, deep_research_results,
+ * or unrecognized. Responses are emitted as SSE-style data events ending with
+ * data: [DONE].
  */
 
 import { NextRequest, NextResponse } from "next/server";

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, IBM_Plex_Mono } from "next/font/google";
 import { Sora } from "next/font/google";
 import { Quicksand } from "next/font/google";
@@ -39,9 +39,17 @@ const quicksand = Quicksand({
   display: "swap",
 });
 
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://buywiseai.pages.dev").replace(/\/+$/, "");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "BuyWise AI – Smart AI Shopping Assistant",
   description: "Experience premium smart shopping assistant. Find, compare and make intelligent purchase decisions instantly with BuyWise AI.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
 };
 
 import { ThemeProvider } from "@/hooks/useTheme";

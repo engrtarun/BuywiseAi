@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const mode = searchParams.get("mode") || "clothes"; // Default fallback context remains clothes
+    const mode = req.nextUrl.searchParams.get("mode") || "clothes"; // Default fallback context remains clothes
 
     if (mode === "food") {
       // Execute retrieval targeting our dedicated food records instead of apparel tables

@@ -55,22 +55,20 @@ function parsePrice(raw: string | undefined): number {
  * searchShoppingIndia
  *
  * POSTs to google.serper.dev/shopping with India geo-location.
- * fetch is called with `next: { revalidate: 3600 }` so Next.js caches
- * results for 1 hour, conserving free API credits.
+ * Results are fetched live on each call; no Next.js data-cache option is set.
  *
  * @param query  - Shopping search query string
  * @returns      - Array of normalised SerperProduct objects (may be empty)
  * @throws       - Rethrows on network / API key errors so callers can handle
  */
 import { getNextSerperKey, getSerperKeysCount } from "@/lib/agents/keyManager";
-import { env } from "@/lib/env";
 
 export async function searchShoppingIndia(
   query: string
 ): Promise<SerperProduct[]> {
   let lastError: Error | null = null;
   
-  // Try all available keys (env + fallback)
+  // Try all configured keys (SERPER_API_KEY, SERPER_API_KEY_1..20, or legacy comma list)
   const numKeys = getSerperKeysCount();
 
   

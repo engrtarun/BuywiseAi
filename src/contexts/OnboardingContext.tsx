@@ -62,8 +62,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (!isMounted || isDone || autoStartFired.current) return;
     
-    // Scoped strictly to the chat route
-    if (pathname !== "/chat") return;
+    // Scoped strictly to the main chat route
+    if (pathname !== "/") return;
 
     autoStartFired.current = true;
     const timer = setTimeout(() => {
