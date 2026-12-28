@@ -6,10 +6,9 @@
 
 import { runRerankingPipeline, type RerankedContext } from "../retrieval/index";
 import { getNextSerperKey, getSerperKeysCount } from "@/lib/agents/keyManager";
-import { env } from "@/lib/env";
 
 export async function executeRerankedSearch(query: string): Promise<RerankedContext> {
-  // We'll try up to 3 times (the number of fallback keys) to allow failover
+  // Try each configured Serper key in turn for failover
   const numKeys = getSerperKeysCount();
 
   let lastErrorMsg = "";

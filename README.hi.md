@@ -1,93 +1,86 @@
 <p align="center">
-  <a href="https://github.com/engrtarun/BuywiseAi">
-    <picture>
-      <source srcset=".github/assets/logo-dark.svg" media="(prefers-color-scheme: dark)">
-      <img src=".github/assets/logo-light.svg" alt="BuyWise AI logo" width="420">
-    </picture>
-  </a>
-</p>
-
-<p align="center">खोजना बंद करो। फ़ैसला करो।</p>
-
-<p align="center">
-  <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/engrtarun/BuywiseAi?style=flat-square&label=license" /></a>
-  <a href=".github/workflows/ci.yml"><img alt="build" src="https://img.shields.io/github/actions/workflow/status/engrtarun/BuywiseAi/ci.yml?style=flat-square&label=build" /></a>
-  <a href=".github/workflows/readme-lint.yml"><img alt="docs" src="https://img.shields.io/github/actions/workflow/status/engrtarun/BuywiseAi/readme-lint.yml?style=flat-square&label=docs" /></a>
-  <a href="package.json"><img alt="node" src="https://img.shields.io/badge/node-22%2B-3C873A?style=flat-square&logo=nodedotjs&logoColor=white" /></a>
-</p>
-
-<p align="center">
   <a href="README.md">English</a> |
-  <a href="README.hi.md">हिन्दी</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
+  <a href="README.hi.md">हिन्दी</a>
+</p>
+
+<h1 align="center">BuyWise AI</h1>
+
+<p align="center"><strong>खोजना बंद करें। सही फ़ैसला लें।</strong></p>
+
+<p align="center">
+  <a href=".github/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/engrtarun/BuywiseAi/ci.yml?branch=main&style=flat-square" alt="CI" /></a>
+  <a href=".github/workflows/readme-lint.yml"><img src="https://img.shields.io/github/actions/workflow/status/engrtarun/BuywiseAi/readme-lint.yml?branch=main&style=flat-square" alt="README lint" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-marigold?style=flat-square" alt="MIT License" /></a>
 </p>
 
 ---
 
-BuyWise AI सर्च बार की जगह बात करने वाला शॉपिंग असिस्टेंट है। जो चाहिए वो बताइए, यह एक-दो सवाल पूछता है, लाइव प्रोडक्ट डेटा खींचता है और छोटी सूची के साथ वजहें भी देता है।
+BuyWise AI एक Next.js 16 आधारित शॉपिंग असिस्टेंट है। यह लाइव प्रोडक्ट खोजता है, विकल्पों के फ़ायदे और नुकसान समझाता है, और ज़रूरत पड़ने पर गहन रिसर्च करता है।
 
-दस तुलना टैब की जगह एक चैट।
+### विशेषताएँ
 
-### इंस्टॉलेशन
+- **Explore मोड** — तुरंत प्रोडक्ट खोजने के लिए, मेहमान के रूप में भी उपलब्ध।
+- **Deep Research मोड** — ज़रूरतें पूछकर रैंक की गई सिफ़ारिशें, Google साइन-इन के बाद।
+- **एक Qwen इंजन** — OpenAI-compatible endpoint (`qwen2.5-coder:7b` डिफ़ॉल्ट), busy retries, hard timeout और Zod-validated JSON जवाब।
+- **लाइव Serper प्रोडक्ट सर्च** — भारत के लिए, चाहें तो कई API keys के रोटेशन और failover के साथ।
+- **Cloudflare-first बैकएंड** — Workers, D1 और Drizzle ORM।
+- **Google OAuth** — PKCE और D1 में सेव सर्वर-साइड सेशन।
+- **प्रोफ़ाइल, चैट, quick-buy कार्ट आइटम और mock orders** D1 में सेव।
+- **हिन्दी और अंग्रेज़ी UI**, light/dark थीम और मानक Next.js metadata routes।
+
+### यह कैसे काम करता है
+
+```
+browser -> Next.js 16 App Router (pages, route handlers, server actions)
+        -> Qwen (OpenAI-compatible chat completions) + Serper (shopping/organic search)
+        -> optional reranker (Hugging Face cross-encoder, lexical fallback)
+        -> Cloudflare D1 via Drizzle ORM
+OpenNext Worker -> Cloudflare Pages proxy (https://buywiseai.pages.dev)
+```
+
+चेकआउट, ऑर्डर पेमेंट और virtual wardrobe का डेटा अभी mock है। Semantic cache और daily token limit वाला कोड मौजूद है, पर अभी चालू नहीं है।
+
+### त्वरित शुरुआत
 
 ```bash
-git clone https://github.com/engrtarun/BuywiseAi.git
-cd BuywiseAi
 npm install
-npm run dev
+npm run dev        # Next.js dev server; guest Explore चलेगा, D1 वाले flows के लिए Worker runtime चाहिए
+npm run preview    # OpenNext build + local Cloudflare preview with D1 bindings
+npm run build
+npx tsc --noEmit
+npm test
 ```
 
-Open http://localhost:3000. की, कमांड और फ़ोल्डर स्ट्रक्चर यहाँ हैं — [docs/SETUP.md](docs/SETUP.md).
+पूरा setup, environment variables, D1 migrations और deployment [docs/SETUP.md](docs/SETUP.md) में है।
 
-### क्या-क्या मिलता है
+### कॉन्फ़िगरेशन
 
-- **एक्सप्लोर और डीप रिसर्च** — एक तरफ़ तेज़ ब्राउज़िंग, दूसरी तरफ़ अहम ख़रीदारी के लिए गाइडेड मल्टी-टर्न फ़्लो।
-- **लाइव प्रोडक्ट सर्च** — असली कीमत, रेटिंग और लिंक, नंबर के हिसाब से छांटने के बजाय रीज़निंग पास से रैंक किए गए।
-- **दो इंजन** — Gemini सोचता है, रेट लिमिट आने पर Groq संभालता है।
-- **की रोटेशन** — हर इंजन की कई कीज़ घूमती रहती हैं, एक लिमिट से पूरी चैट नहीं रुकती।
-- **स्ट्रक्चर्ड आउटपुट** — जवाब तय JSON में आते हैं, इसलिए UI को पता रहता है कि क्या दिखाना है।
-- **लॉगिन और हिस्ट्री** — Google साइन-इन, प्रोफ़ाइल, पुरानी चैट और ऑर्डर।
-
-### कैसे काम करता है
-
+```bash
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+QWEN_API_KEY=
+SERPER_API_KEY=
+# Optional overrides
+QWEN_BASE_URL=
+QWEN_MODEL=qwen2.5-coder:7b
+QWEN_ENDPOINT_URL=
+NEXT_PUBLIC_SITE_URL=https://buywiseai.pages.dev
+HUGGINGFACE_API_KEY=
 ```
-user query → router → explore | deep research
-    → live product search → reasoning pass → JSON → UI
-```
 
-### रोडमैप
+असली keys कभी commit न करें। लोकल Cloudflare preview के लिए `.dev.vars` और production के लिए Worker secrets इस्तेमाल करें। Key rotation के लिए `SERPER_API_KEY_1..20` दे सकते हैं। Google OAuth redirect URI `${NEXT_PUBLIC_SITE_URL}/api/auth/google/callback` होना चाहिए।
 
-- [ ] मॉक फ़्लो की जगह असली चेकआउट
-- [ ] ख़रीदारी का इतिहास और प्रोफ़ाइल सिंक
-- [ ] ज़्यादा रिटेलर और डायरेक्ट API
+### दस्तावेज़
 
-### कंट्रीब्यूट कैसे करें
-
-पहले इश्यू खोलिए, फिर `main` से ब्रांच बनाइए। PR से पहले `npm run lint` और `npm run build` चलाइए।
+- Setup और deployment: [docs/SETUP.md](docs/SETUP.md)
+- Agent और contributor गाइड: [AGENTS.md](AGENTS.md)
+- CI workflow: [.github/workflows/ci.yml](.github/workflows/ci.yml)
+- README lint workflow: [.github/workflows/readme-lint.yml](.github/workflows/readme-lint.yml)
+- Scripts और dependencies: [package.json](package.json)
 
 ### लाइसेंस
 
-MIT, देखिए [LICENSE](LICENSE)।
+MIT, देखें [LICENSE](LICENSE).
 
 ---
 

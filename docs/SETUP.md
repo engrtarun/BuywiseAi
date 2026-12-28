@@ -1,83 +1,217 @@
-# Setup
+# BuyWise AI Setup Guide
 
-Everything needed to run BuyWise AI on your machine.
+Last verified: 2026-12-28 against `main` (`a9899b01c69fd129163126fd795edee95011e5e5`).
+
+BuyWise AI is a Next.js 16.5.3 App Router application deployed to Cloudflare Workers through OpenNext, with Cloudflare D1 as its only database. Google OAuth is custom (PKCE + server-side sessions in D1). The LLM runtime is a self-hosted Qwen 2.5 Coder endpoint; product search uses Serper.
+
+## Stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 16.5.3 (App Router, React 19.2.4, TypeScript strict) |
+| Styling | Tailwind CSS v4, Radix UI, Framer Motion |
+| LLM | Qwen via OpenAI-compatible `/chat/completions` (`src/lib/qwen.ts`) |
+| Search | Serper shopping + organic search (`src/lib/providers/serper.ts`, `src/lib/providers/test-serper.ts`) |
+| Database | Cloudflare D1 binding `DB`, Drizzle ORM (`drizzle-orm`), schema in `src/db/schema.ts` |
+| Auth | Google OAuth 2.0 with PKCE, HttpOnly `bw_session` cookie, D1 `users` + `user_sessions` |
+| Deploy | `@opennextjs/cloudflare` Worker + Cloudflare Pages proxy Worker (`cloudflare/pages-proxy/_worker.js`) |
+| Tests | Node built-in test runner (`tests/**/*.test.mjs`), README language lint |
+
+There is no Supabase dependency, no NextAuth, no Gemini, and no Groq runtime. Old comments or log prefixes may still mention Gemini/Groq, but no code imports `@google/generative-ai`.
 
 ## Requirements
 
-- Node.js 22 or later
+- Node.js 22 or newer (CI runs Node 22)
 - npm
-- A Cloudflare account (deploy only, not needed for `npm run dev`)
+- A Cloudflare account with Workers, D1, and Pages (for preview/deploy)
+- A Google OAuth Web client
+- A Serper API key
+- A Qwen endpoint + API key
 
-## Install
+## Local development
 
 ```bash
-git clone https://github.com/engrtarun/BuywiseAi.git
-cd BuywiseAi
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000
+`npm run dev` starts the plain Next.js server. Good for UI work and guest Explore mode.
+
+Some flows need Cloudflare bindings (`env.DB`, Worker env). Local Next dev has no D1 binding, so `/login`, profiles, saved chats, and quick-buy auth calls fail with `D1 binding DB is not configured`. Use the OpenNext Cloudflare preview or deployed Worker to exercise those flows:
+
+```bash
+npm run preview
+```
+
+Other scripts:
+
+| Command | What it does |
+| --- | --- |
+| `npm run build` | Standard Next.js production build |
+| `npm run deploy` | `opennextjs-cloudflare build && opennextjs-cloudflare deploy -- --keep-vars` |
+| `npm run preview` | `opennextjs-cloudflare build && opennextjs-cloudflare preview` |
+| `npm run cf:migrate` | `wrangler d1 migrations apply buywiseai --remote` |
+| `npm run db:generate` | `drizzle-kit generate` after editing `src/db/schema.ts` |
+| `npm run lint` | ESLint 9 flat config (`eslint`). Next 16 removed `next lint`. |
+| `npm test` | Node test runner for `tests/**/*.test.mjs` |
+| `npx tsc --noEmit` | TypeScript check |
+| `npm run check` | Syntax check for `scripts/check-readmes.mjs` |
+
+For local Cloudflare preview, put local secrets in `.dev.vars` (never commit it). Do not use `.env.local` for Worker preview secrets.
 
 ## Environment variables
 
-Create `.env.local` in the project root. It is gitignored, never commit it.
-
-| Variable | Used for | Notes |
+| Variable | Required | Notes |
 | --- | --- | --- |
-| `GOOGLE_CLIENT_ID` | Google sign-in | OAuth client from Google Cloud Console |
-| `GOOGLE_CLIENT_SECRET` | Google sign-in | pairs with the ID above |
-| `GEMINI_API_KEY` | primary reasoning model | also accepts `GEMINI_API_KEY_1` ... `GEMINI_API_KEY_20` for rotation |
-| `GROQ_API_KEY` | fallback reasoning model | value must start with `gsk_` |
-| `SERPER_API_KEY` | live product search | also accepts `SERPER_API_KEY_1` ... for rotation |
-| `UPSTASH_VECTOR_REST_URL` | semantic retrieval | optional |
-| `UPSTASH_VECTOR_REST_TOKEN` | semantic retrieval | optional |
-| `NEXT_PUBLIC_SITE_URL` | canonical site URL | defaults to `https://buywiseai.pages.dev` |
+| `GOOGLE_CLIENT_ID` | Yes | Google OAuth Web client ID. |
+| `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth Web client secret. |
+| `QWEN_API_KEY` | Yes | Bearer token for the Qwen endpoint. `LLM_API_KEY` is a legacy alias. |
+| `SERPER_API_KEY` | Yes for search | Primary Serper key. Also accepts `SERPER_API_KEY_1`..`SERPER_API_KEY_20`, or comma-separated `SERPER_API_KEY` / `SERPER_API_KEYS`. Keys rotate round-robin and fail over on HTTP 403/429. No hardcoded fallback keys. |
+| `NEXT_PUBLIC_SITE_URL` | Recommended | Canonical URL, default `https://buywiseai.pages.dev`. Used for OAuth redirect URI, metadata, sitemap, and robots. |
+| `QWEN_BASE_URL` | Optional | Explicit OpenAI-compatible base URL. A `/v1` suffix is appended when missing. If unset, the app fetches `QWEN_ENDPOINT_URL`. |
+| `QWEN_ENDPOINT_URL` | Optional | Remote endpoint JSON, default `https://raw.githubusercontent.com/researchtarundilwal/server-Qwen2.5Coder/live/endpoint.json`. Parsed keys: `base_url`, `baseUrl`, or `url`; optional `model`. Cached 60 seconds. |
+| `QWEN_MODEL` | Optional | Default `qwen2.5-coder:7b`. |
+| `HUGGINGFACE_API_KEY` | Optional | Enables Hugging Face cross-encoder reranking in deep research. Falls back to lexical reranking on timeout/error. |
 
-Keys defined as `*_1`, `*_2` ... are rotated round-robin per request, so one
-rate limit does not stop the whole chat.
+Qwen client behaviour (`src/lib/qwen.ts`): JSON mode uses `response_format: { type: "json_object" }`, default timeout 82s, default max tokens 220, default temperature 0.4. Busy responses (HTTP 429, 502, 503) retry after 2.5s, 5s, 10s, and 15s.
 
-## Commands
+Google OAuth redirect URI to register:
+
+```
+${NEXT_PUBLIC_SITE_URL}/api/auth/google/callback
+```
+
+Local example if you run on port 3000: `http://localhost:3000/api/auth/google/callback`. OAuth routes are dynamic and use PKCE S256 with state/verifier cookies.
+
+Never commit real secrets. Production secrets live as Cloudflare Worker secrets (`npx wrangler secret put <NAME>`). GitHub Actions uses repository secrets for `CLOUDFLARE_API_TOKEN` and optionally secret sync.
+
+## Cloudflare deployment
+
+Files involved:
+
+- `wrangler.jsonc` — Worker `buywiseai`, D1 binding `DB` to database `buywiseai` (`90a5c601-630c-45fe-a78a-e2cbab5992d0`), migrations directory `migrations/`, compatibility flags `nodejs_compat`, `nodejs_compat_populate_process_env`, `global_fetch_strictly_public`.
+- `open-next.config.ts` — `defineCloudflareConfig({})`.
+- `.github/workflows/deploy.yml` — on push to `main` or manual dispatch:
+  1. `npm install`
+  2. `npx wrangler d1 migrations apply buywiseai --remote`
+  3. `npm run deploy` with `QWEN_API_KEY=build-placeholder`
+  4. Sync Worker secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`, optional `QWEN_BASE_URL`
+  5. Deploy Pages proxy: `wrangler pages deploy cloudflare/pages-proxy --project-name buywiseai --branch main --commit-dirty=true`
+- `cloudflare/pages-proxy/_worker.js` — proxies requests to `https://buywiseai.engrtarun.workers.dev`, preserves path/query, rewrites `Origin` only for Server Actions (`next-action` header), and rewrites redirect `Location` back to the public host.
+
+Live site: https://buywiseai.pages.dev
+
+Important deployment gap: the workflow does not sync `SERPER_API_KEY` (or rotated `SERPER_API_KEY_*`), `HUGGINGFACE_API_KEY`, `QWEN_MODEL`, or `QWEN_ENDPOINT_URL` to the Worker. Set them once with `npx wrangler secret put SERPER_API_KEY` (and the others as needed), or add them to the workflow's secret sync step. Without `SERPER_API_KEY`, Explore/Deep Research product search fails even if the build succeeds.
+
+## Database (Cloudflare D1)
+
+Schema: `src/db/schema.ts`. Initial migration: `migrations/0001_init.sql`.
+
+| Table | Purpose |
+| --- | --- |
+| `users` | Google identity fields (`id`, `email`, `name`, `picture`). |
+| `user_sessions` | Hashed session secrets, expiry (30 days), user agent. |
+| `profiles` | Display name, size, budget, preferences, theme/mode preferences, seed color, token counters. |
+| `quickbuy_profiles` | Quick-buy sizing/budget preferences. |
+| `chat_sessions` | Chat title, mode, pinned flag, requirements JSON, active flag, timestamps. |
+| `chat_messages` | Chat messages with role, content, metadata, timestamps. |
+| `orders` | Mock Quick Buy order records (no payment processing). |
+| `user_saved_products` | Saved/wishlist/cart products synced per user. |
+| `daily_message_limits` | Per-user daily counter rows (writing happens, but limit enforcement is disabled). |
+
+Changing schema:
 
 ```bash
-npm run dev        # local dev server on :3000
-npm run build      # production build
-npm run lint       # eslint
-npm test           # node test runner
-npm run check      # syntax check on repo scripts
-npm run cf:migrate # apply D1 migrations
-npm run db:generate # new migration from a schema change
-npm run deploy     # build and deploy to Cloudflare
+# edit src/db/schema.ts
+npm run db:generate
+# commit generated migration in migrations/
+npm run cf:migrate   # applies remote D1 migrations (needs Cloudflare auth)
 ```
 
-## Database
+`getDb()` in `src/lib/cloudflare.ts` requires the Worker `DB` binding. Server code must use it instead of opening a new database or adding Supabase.
 
-Cloudflare D1. Schema lives in `src/db/schema.ts`, SQL in `migrations/`.
+## Routes and code map
 
-```bash
-npm run cf:migrate
-```
+Next.js 16 conventions in use:
 
-## Project structure
+- Pages are Server Components by default; interactive files opt in with `"use client"`.
+- Dynamic request APIs are async (`await cookies()`); if adding pages with `params` or `searchParams`, treat them as Promises and unwrap with `await` or React `use()`.
+- Route handlers live at `src/app/api/**/route.ts` and use `NextRequest` / `NextResponse`.
+- Special files: `src/app/layout.tsx`, `loading.tsx`, `error.tsx`, `global-error.tsx`, `not-found.tsx`.
+- Metadata routes: `src/app/robots.ts`, `sitemap.ts`, `manifest.ts`.
+- No middleware exists. In Next.js 16, `middleware.ts` is replaced by `src/proxy.ts`; use that only if request interception is actually needed.
+- Simple redirects stay in `next.config.ts` (`/chat` -> `/`, permanent).
 
-```
-src/
-├── app/           # routes: page, chat, login, signup, profile, quick-buy,
-│   │              # virtual-wardrobe, welcome + api/ endpoints
-├── components/    # UI: chat, auth, checkout, onboarding, premium, ui
-├── lib/           # auth, product search, providers, guardrails, caching,
-│   │              # retrieval, env
-├── db/            # schema.ts
-├── config/        # modes, tour steps
-├── contexts/ hooks/ i18n/ types/ utils/
-migrations/        # D1 SQL
-public/            # static assets
-```
+Pages:
 
-## Deploy
+| Route | File | Notes |
+| --- | --- | --- |
+| `/` | `src/app/page.tsx` | Main chat UI. Guest Explore works; Deep Research/Quick Buy/Food require sign-in per `src/config/modesConfig.ts`. |
+| `/login`, `/signup` | `src/app/login/page.tsx`, `signup/page.tsx` | Google OAuth entry. |
+| `/profile` | `src/app/profile/page.tsx` | Profile and preferences; PATCH `/api/profile`. |
+| `/quick-buy` | `src/app/quick-buy/page.tsx` | Swipe/quick-buy UI; mock checkout and saved products. |
+| `/virtual-wardrobe` | `src/app/virtual-wardrobe/page.tsx` | Local/mock wardrobe data. |
+| `/chat` | redirect in `next.config.ts` | 308 redirect to `/`; duplicate page was deleted. |
 
-Every push to `main` runs `.github/workflows/deploy.yml`: applies D1
-migrations, builds the Worker, syncs secrets, deploys the Pages proxy.
-Live at https://buywiseai.pages.dev/
+API route handlers:
 
-Local build needs at least one Gemini key set, otherwise the build step fails.
+| Endpoint | Method | Notes |
+| --- | --- | --- |
+| `/api/auth/google` | GET | Starts OAuth redirect with PKCE. |
+| `/api/auth/google/callback` | GET | Exchanges code, creates user/session, sets `bw_session`. |
+| `/api/auth/me` | GET | Returns `{ user, profile }` or nulls; no-store. |
+| `/api/auth/signout` | POST | Clears session cookie and destroys session row. |
+| `/api/chat` | POST | Chat stream; explicit mode (no auto-routing), SSE-like `data:` chunks ending `[DONE]`, `maxDuration = 60`. |
+| `/api/enhance-prompt` | POST | Rewrites short shopping query with Qwen; fallback text on error. |
+| `/api/outfit-rating` | POST | Outfit scoring with Qwen; auth + guest limit cookie logic. |
+| `/api/profile` | PATCH | Validates and updates profile fields; auth required. |
+| `/api/quick-buy` | GET | Returns mock food item for `mode=food`, empty data otherwise. |
+| `/api/quick-buy/actions` | POST | Auth required. `action_type=buy` inserts a mock completed order; otherwise upserts saved/cart product. |
+| `/api/suggested-prompts` | POST | Returns default prompts. |
+| `/api/suggestions` | GET | Returns default suggestions; force-dynamic. |
+
+Server actions live in `src/app/actions/chat.ts` (`"use server"`): session creation, message persistence, listing, pin/rename/delete, requirements update, title generation, and token-limit helpers.
+
+## Chat pipeline
+
+1. Client posts to `/api/chat` with an explicit mode (`explore` or `deep_research`). Mode auto-routing was removed.
+2. Access checks run in `src/lib/chatAccess.ts`.
+3. Explore: `runStreamingWriter` calls Qwen once for a JSON response (`explore_carousel`, `search_intent`, or `text_response`). Inline search runs when products are needed. `searchForProducts` calls Serper shopping search, dedupes, keeps max 2 results per store, and slices to 6 products.
+4. Deep research: with 2+ requirements, `searchForProducts(query, 6)` runs and `executeRerankedSearch` pulls top 15 organic Serper results into `src/lib/retrieval/*`. Optional Hugging Face cross-encoder has an 800ms timeout; lexical scoring is the fallback (primary >= 0.85 max 3, secondary >= 0.5 max 2).
+5. Writer produces validated JSON via Zod (`schemaGuardrails`), then the route emits `data: { type: "chunk" | "metadata" | ... }\n\n` events and ends with `[DONE]`. On writer failure it emits a deterministic fallback response.
+6. `src/lib/caching/semanticCache.ts` is a disabled no-op (always MISS). Do not rely on Upstash caching.
+7. The route makes best-effort temp-file writes for chat context; these are not durable and fail harmlessly on Workers.
+
+Sessions/history: logged-in users persist sessions and messages in D1; guests use ephemeral `guest-...` session ids and do not get saved history.
+
+Quick-buy orders: `orders` rows store `paymentMethod = "Quick Buy (Swipe)"` and `status = "completed"` without charging anything. This is a mock checkout.
+
+## Checks and CI
+
+- `.github/workflows/ci.yml` runs `npm install`, `npx tsc --noEmit`, and `npm run build` with `NEXT_PUBLIC_SITE_URL=https://buywiseai.pages.dev` and `QWEN_API_KEY=build-placeholder`.
+- `.github/workflows/readme-lint.yml` runs `npm run check`, `npm test`, and `node scripts/check-readmes.mjs`.
+- `scripts/check-readmes.mjs` validates `config/languages.json` (English + Hindi), the shared language bar, identical `###` heading counts, identical code fence counts, identical relative link sets, existing relative links, the five social icons in order, README-lint badge presence, and no untranslated footer in `README.hi.md`.
+- If you edit `README.md` or `README.hi.md`, keep both files aligned and run `npm test && node scripts/check-readmes.mjs`.
+
+## Known gaps and things not to document as working
+
+- Daily token limits are not enforced: `src/app/actions/chat.ts` keeps constants and counting but skips blocking (`if (false && ...)`); `useDailyMessageLimit` returns placeholder values. Do not claim limits work.
+- Semantic caching is disabled/no-op; `@upstash/vector` and Upstash env vars are unused.
+- Checkout and payment are mocked; virtual wardrobe uses mock/local data.
+- `npm run dev` cannot exercise D1-backed auth/profile/history/quick-buy actions; use `npm run preview` or deployed Worker.
+- Production deploy workflow does not sync `SERPER_API_KEY`, `HUGGINGFACE_API_KEY`, `QWEN_MODEL`, or `QWEN_ENDPOINT_URL`; set them manually or extend `.github/workflows/deploy.yml`.
+- Legacy packages remain in `package.json` (for example `@google/generative-ai`, `@upstash/vector`, `@floating-ui/*`, `shadcn`, `ts-node`, Jest/testing-library dev dependencies). They have no runtime imports in `src/`, but removing them requires regenerating `package-lock.json`.
+- Hardcoded Serper fallback keys were removed from `src/lib/agents/keyManager.ts`. Any key ever committed must be rotated in Serper.
+- `/welcome` and the duplicate `/chat` page were removed; `/chat` still 308-redirects to `/` for old links.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+| --- | --- |
+| `D1 binding DB is not configured` | Running outside Worker runtime or `DB` binding missing. Use `npm run preview`/deploy and check `wrangler.jsonc`. |
+| `QWEN_API_KEY is not configured` | Set `QWEN_API_KEY` in local `.dev.vars` or Worker secrets. |
+| `Qwen returned an empty response` / `Qwen HTTP 503` | Endpoint busy or misconfigured. Client retries 429/502/503 with backoff; check endpoint JSON / `QWEN_BASE_URL`. |
+| OAuth `redirect_uri_mismatch` | Register `${NEXT_PUBLIC_SITE_URL}/api/auth/google/callback` exactly in Google Cloud Console. |
+| Product search returns nothing | Missing/invalid `SERPER_API_KEY` or all keys exhausted; set Worker secret or use `SERPER_API_KEY_1..20`. |
+| README lint fails | Sync both READMEs: same `###` count, same code fences, same relative links, five icons in order, language bar exact. |
+| Build passes but login fails on deployment | Worker secrets not set (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `QWEN_API_KEY`) or D1 migrations not applied. |
